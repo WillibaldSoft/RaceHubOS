@@ -10,7 +10,7 @@ import { useDevice } from "../../context/DeviceContext";
  */
 export default function StartLights({ onCancel }) {
   const { t } = useTranslation("race");
-  const { cuStatus, startRace } = useDevice();
+  const { cuStatus, startRace, chaosChoice } = useDevice();
   const cuStart = cuStatus?.start ?? 9;
 
   const [showGo, setShowGo] = useState(false);
@@ -119,7 +119,14 @@ export default function StartLights({ onCancel }) {
         />
       </div>
 
-      <div className="relative flex flex-col items-center gap-10">
+      <div
+        style={
+          chaosChoice && cuStart === 1
+            ? { marginTop: "34dvh", zoom: 0.8 }
+            : undefined
+        }
+        className="relative flex flex-col items-center gap-10"
+      >
         {/* Light bar frame */}
         <div className="relative">
           {/* Frame background */}

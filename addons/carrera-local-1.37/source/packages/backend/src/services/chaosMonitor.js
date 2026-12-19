@@ -51,18 +51,27 @@ export class ChaosMonitor {
     const o = this.owner;
     if (
       !this.stop ||
-      this.stop.claimed ||
+      this.stop.session !== o.sync.sessionService.activeSessionId ||
       !o.eligible() ||
       o.previous?.start !== 1 ||
-      o.clock() - this.stop.at < o.rules.windowMs ||
+      (!this.stop.claimed && o.clock() - this.stop.at < o.rules.windowMs) ||
       o.clock() - this.lastAt > 500
     )
       return null;
     return {
       token: this.stop.token,
+      trigger: this.stop.trigger ?? null,
+      assigned: this.stop.penalty?.id ?? null,
+      duration: o.duration(),
+      transferDuration: o.duration(true),
+      unit: o.rules.mode === "pit" ? "s" : "Rd.",
       drivers: Array.from({ length: 6 }, (_, id) => id)
-        .filter((id) => o.driver(id))
-        .map((id) => ({ id, name: o.driver(id).driver?.name })),
+        .filter((id) => o.sync.sessionService.getDriverByController(id))
+        .map((id) => ({
+          id,
+          name: o.sync.sessionService.getDriverByController(id).driver?.name,
+          active: !!o.driver(id),
+        })),
     };
   }
   assign(token, id) {
@@ -70,19 +79,57 @@ export class ChaosMonitor {
     if (
       !choice ||
       choice.token !== token ||
-      !choice.drivers.some((d) => d.id === id)
+      choice.assigned === id ||
+      !choice.drivers.some((d) => d.id === id && d.active)
     )
       return false;
-    this.stop.claimed = true;
-    this.log("Manuell zugeordnet", id);
-    this.owner.apply(id);
+    const stop = this.stop,
+      old = stop.penalty;
+    if (old && (old.release || this.owner.cars.get(old.id) !== old))
+      return false;
+    if (!this.select(id)) return false;
+    this.log(
+      choice.trigger == null
+        ? "Manuell zugeordnet"
+        : id === choice.trigger
+          ? "Strafe zurück beim Auslöser"
+          : "Strafe von Regler " +
+            (choice.trigger + 1) +
+            " übertragen · " +
+            choice.transferDuration +
+            " " +
+            choice.unit,
+      id,
+    );
+    return true;
+  }
+  // No CU writes while stopped. Restore only the displaced penalty, so
+  // correcting a selection never removes a penalty from an earlier incident.
+  select(id) {
+    const stop = this.stop,
+      o = this.owner,
+      old = stop.penalty;
+    const previous = o.cars.get(id);
+    const transferred = stop.trigger != null && id !== stop.trigger;
+    const next = o.apply(id, transferred);
+    if (!next) return false;
+    if (old) {
+      if (stop.previous && o.driver(old.id)) {
+        stop.previous.repair = null;
+        o.cars.set(old.id, stop.previous);
+      } else o.cars.delete(old.id);
+    }
+    stop.previous = previous;
+    stop.penalty = next;
+    stop.claimed = true;
+    stop.token = randomUUID();
     return true;
   }
   match(id, delay, message) {
-    this.stop.claimed = true;
+    this.stop.trigger = id;
     this.signal = null;
     this.log(message, id, delay);
-    this.owner.apply(id);
+    this.select(id);
   }
   receive(id, timestamp) {
     const o = this.owner,
@@ -146,6 +193,7 @@ export class ChaosMonitor {
       this.warning = null;
       this.stop = {
         at: now,
+        session: o.sync.sessionService.activeSessionId,
         token: randomUUID(),
         ambiguous: signal?.ambiguous,
       };

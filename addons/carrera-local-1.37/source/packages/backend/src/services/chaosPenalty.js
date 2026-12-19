@@ -1,9 +1,16 @@
 import { ChaosMonitor } from "./chaosMonitor.js";
 const monitoring = { emergencyStop: false, stopDelayMs: 350 };
+const transfer = {
+  extraEnabled: true,
+  extraMode: "double",
+  extraSeconds: 10,
+  extraLaps: 1,
+};
 const phases = { practice: false, qualif: false, race: true };
 
 export const defaults = {
   ...phases,
+  ...transfer,
   ...monitoring,
   mode: "lap",
   percent: 50,
@@ -16,7 +23,7 @@ export const defaults = {
 
 export function loadRules(value) {
   // Before per-session switches, the penalty only applied to races.
-  const rules = { ...phases, ...monitoring, ...value };
+  const rules = { ...phases, ...monitoring, ...transfer, ...value };
   return validRules(rules) ? rules : { ...defaults, mode: "off" };
 }
 
@@ -27,6 +34,10 @@ export function validRules(value) {
     Object.keys(phases).every((key) => typeof value[key] === "boolean") &&
     ["off", "lap", "pit"].includes(value.mode) &&
     ["pit", "fuel"].includes(value.trigger) &&
+    typeof value.extraEnabled === "boolean" &&
+    ["double", "custom"].includes(value.extraMode) &&
+    within(value.extraSeconds, 1, 600) &&
+    within(value.extraLaps, 1, 20) &&
     within(value.percent, 1, 99) &&
     within(value.laps, 1, 20) &&
     within(value.minLapMs, 0, 600000) &&
@@ -141,7 +152,17 @@ export class ChaosPenalty {
     this.write(p);
     return true;
   }
-  apply(id) {
+  duration(transferred = false) {
+    const r = this.rules,
+      pit = r.mode === "pit";
+    const base = pit ? r.repairSeconds : r.laps;
+    if (!transferred || !r.extraEnabled) return base;
+    return (
+      base +
+      (r.extraMode === "double" ? base : pit ? r.extraSeconds : r.extraLaps)
+    );
+  }
+  apply(id, transferred = false) {
     const driver = this.driver(id),
       cu = this.sync.source,
       s = this.sync.sessionService;
@@ -162,11 +183,19 @@ export class ChaosPenalty {
           id,
           original,
           limit,
-          left: this.rules.laps,
+          left:
+            this.rules.mode === "lap"
+              ? this.duration(transferred)
+              : this.rules.laps,
+          seconds:
+            this.rules.mode === "pit"
+              ? this.duration(transferred)
+              : this.rules.repairSeconds,
           session: s.activeSessionId,
         };
         this.cars.set(id, p);
         this.write(p);
+        return p;
       }
     }
   }
@@ -205,10 +234,7 @@ export class ChaosPenalty {
           prev.mode & 4 &&
           now - p.lastSample <= 1500;
         if (this.rules.trigger === "pit" || filling) p.repair ??= now;
-        if (
-          p.repair != null &&
-          now - p.repair >= this.rules.repairSeconds * 1000
-        )
+        if (p.repair != null && now - p.repair >= p.seconds * 1000)
           this.release(id);
       }
       p.lastSample = now;
@@ -218,10 +244,7 @@ export class ChaosPenalty {
     return Array.from(this.cars.values(), (p) => {
       const byLap = this.rules.mode === "lap";
       const elapsed = p.repair == null ? 0 : p.lastSample - p.repair;
-      const seconds = Math.max(
-        0,
-        Math.ceil(this.rules.repairSeconds - elapsed / 1000),
-      );
+      const seconds = Math.max(0, Math.ceil(p.seconds - elapsed / 1000));
       let label;
       if (p.error) label = "CU-Fehler · neuer Versuch";
       else if (p.release) label = "Freigabe läuft";

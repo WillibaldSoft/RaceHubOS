@@ -358,3 +358,100 @@ test("first chaos and manual release never program the CU during lights", async 
     [0, 8],
   ]);
 });
+test("transfer shows both drivers and only throttles the selected driver at green", async () => {
+  const { tick, id, writes, p, drivers } = watch({ mode: "pit" });
+  drivers[0].driver = { name: "Anna" };
+  drivers[1].driver = { name: "Ben" };
+  await id();
+  tick(1);
+  const first = p.monitor.manual();
+  assert.equal(first.trigger, 0);
+  assert.deepEqual(
+    first.drivers.map((d) => d.name),
+    ["Anna", "Ben"],
+  );
+  assert.equal(p.monitor.assign(first.token, 3), true);
+  assert.equal(p.monitor.assign(first.token, 0), false);
+  assert.equal(p.monitor.manual().trigger, 0);
+  assert.equal(p.monitor.manual().assigned, 3);
+  assert.deepEqual(
+    p.view().map((d) => [d.controller, d.remainingSeconds]),
+    [[3, 20]],
+  );
+  assert.deepEqual(writes, []);
+  const token = p.monitor.manual().token;
+  tick(2);
+  assert.equal(p.monitor.assign(token, 0), false);
+  tick();
+  await flush();
+  assert.deepEqual(writes, [[3, 5]]);
+});
+test("custom repair duration and release after actual pit time", async () => {
+  const { tick, id, writes, p, status } = watch({
+    mode: "pit",
+    extraMode: "custom",
+    extraSeconds: 3,
+  });
+  await id(3);
+  tick(1);
+  assert.ok(p.monitor.assign(p.monitor.manual().token, 0));
+  status(0, true);
+  await flush();
+  for (let i = 0; i < 12; i++) status(0, true, 1, 1000);
+  assert.equal(p.view()[0].remainingSeconds, 1);
+  status(0, true, 1, 1000);
+  await flush();
+  assert.deepEqual(writes, [
+    [0, 4],
+    [0, 8],
+  ]);
+});
+test("transfer can be corrected without stacking or erasing an earlier penalty", async () => {
+  for (const [rules, count] of [
+    [{}, 4],
+    [{ extraEnabled: false }, 2],
+    [{ extraMode: "custom", extraLaps: 3 }, 5],
+  ]) {
+    const { tick, id, p } = watch({ laps: 2, ...rules });
+    await id(3);
+    tick(1);
+    tick();
+    await flush();
+    p.cars.get(3).left = 1;
+    await id(0, 2000);
+    tick(1);
+    const choose = (n) =>
+      assert.ok(p.monitor.assign(p.monitor.manual().token, n));
+    choose(3);
+    assert.equal(p.cars.get(3).left, count);
+    choose(0);
+    assert.equal(p.cars.get(3).left, 1);
+    assert.equal(p.cars.get(0).left, 2);
+    choose(3);
+    assert.equal(p.cars.get(3).left, count);
+  }
+});
+test("unknown trigger has no surcharge, finished drivers and other sessions are blocked", () => {
+  const { tick, p, drivers, s } = watch();
+  tick(1);
+  tick(1, 800);
+  const token = p.monitor.manual().token;
+  drivers[1].finished = true;
+  assert.equal(p.monitor.assign(token, 3), false);
+  assert.ok(p.monitor.assign(token, 0));
+  assert.equal(p.cars.get(0).left, 1);
+  s.activeSessionId = 2;
+  assert.equal(p.monitor.manual(), null);
+});
+test("older configuration and validation of additional penalty", () => {
+  const { extraMode, extraLaps, extraEnabled, extraSeconds, ...legacy } =
+    defaults;
+  assert.deepEqual(loadRules(legacy), defaults);
+  for (const invalid of [
+    { extraEnabled: 1 },
+    { extraMode: "other" },
+    { extraSeconds: 0 },
+    { extraLaps: 21 },
+  ])
+    assert.equal(validRules({ ...defaults, ...invalid }), false);
+});

@@ -290,6 +290,28 @@ async function api(q) {
   assert(await p.locator('summary').getByText('Renngeräusche',{exact:true}).isVisible());
   assert(await p.locator('summary').getByText('Datensicherung und Rücksicherung',{exact:true}).isVisible());
   ok('local-settings');
+  await p.locator("summary").filter({hasText:"Automatische Chaos"}).click();
+  const extra=p.getByLabel("Zusatzstrafe bei Übertragung");
+  await extra.uncheck();
+  await p.getByText("Die normale Strafe kann ohne Zuschlag übertragen werden.").waitFor();
+  await extra.check();
+  await p.getByLabel("Höhe der Zusatzstrafe").selectOption("custom");
+  await p.getByLabel("Zusätzliche Runden").fill("3");
+  const saved=p.waitForResponse(r=>r.url().endsWith("/api/chaos-penalty") && r.request().method()==="PUT");
+  await extra.locator("xpath=ancestor::form").getByText("Speichern",{exact:true}).click();
+  assert.equal((await (await saved).json()).extraLaps,3);
+  const choice={token:"test-stop",trigger:0,assigned:0,duration:1,transferDuration:4,unit:"Rd.",
+    drivers:Array.from({length:6},(_,id)=>({id,name:"Pilot "+(id+1),active:true}))};
+  await p.route("**/api/bluetooth/status",r=>r.fulfill({json:{connected:true,deviceType:"controlUnit",
+    lastStatusAt:Date.now(),serverTime:Date.now(),serverId:"mock",lastStatus:{start:1,mode:5,pit:[],fuel:[]},chaosChoice:choice}}));
+  await p.route("**/api/chaos-penalty/assign",r=>r.fulfill({json:{success:true}}));
+  await p.reload();
+  await p.getByText("Auslöser",{exact:true}).waitFor();
+  assert.equal(await p.getByRole("button",{name:/Pilot [1-6]/}).count(),6);
+  const transfer=p.waitForRequest(r=>r.url().endsWith("/api/chaos-penalty/assign"));
+  await p.getByRole("button",{name:/Pilot 4/}).click();
+  assert.deepEqual((await transfer).postDataJSON(),{token:"test-stop",controller:3});
+  ok("chaos-transfer");
   assert.equal(errors.length, 0, errors.join("\n"));
   await browser.close();
   fs.writeFileSync(

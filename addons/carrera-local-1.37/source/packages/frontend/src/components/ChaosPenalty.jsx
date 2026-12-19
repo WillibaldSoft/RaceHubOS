@@ -66,7 +66,7 @@ export function ChaosControl() {
     lock(true);
     try {
       await api("/assign", "POST", { token, controller });
-      dismiss(token);
+      setError(null);
     } catch (e) {
       setError({ token, message: e.message });
     } finally {
@@ -75,40 +75,110 @@ export function ChaosControl() {
   }
   return (
     <aside
-      className="fixed top-3 right-3 z-50 max-w-sm rounded-lg border border-amber-400 bg-zinc-950 p-4 text-sm text-white shadow-xl"
-      role="alert"
+      style={{ zIndex: 100 }}
+      className={
+        chaosChoice
+          ? "fixed top-2 left-1/2 -translate-x-1/2 w-[96vw] max-w-5xl max-h-[34dvh] overflow-auto rounded-xl border border-amber-400 bg-zinc-950 p-3 text-sm text-white shadow-xl"
+          : "fixed top-3 right-3 max-w-sm rounded-lg border border-amber-400 bg-zinc-950 p-4 text-sm text-white shadow-xl"
+      }
+      aria-live="polite"
+      onKeyDown={(e) => {
+        if (e.key === " ") e.stopPropagation();
+      }}
     >
       {chaosChoice ? (
         <>
-          <strong className="text-amber-300">
-            CU-Stopp ohne eindeutige Regler-ID
-          </strong>
-          <p>Nur bei einem Abflug den Fahrer für die Strafe auswählen.</p>
-          <div className="my-2 flex flex-wrap gap-2">
-            {chaosChoice.drivers.map((d) => (
-              <button
-                type="button"
-                className="rounded border px-2 py-1"
-                key={d.id}
-                disabled={busy || !connected}
-                onClick={() => assign(d.id)}
-              >
-                Regler {d.id + 1} {d.name}
-              </button>
-            ))}
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
+            <strong className="text-amber-300">
+              Chaos ·{" "}
+              {chaosChoice.trigger == null
+                ? "Auslöser unbekannt"
+                : "Auslöser Regler " + (chaosChoice.trigger + 1)}
+            </strong>
+            <span>
+              {chaosChoice.trigger == null
+                ? "Nur bei einem Abflug den Fahrer auswählen."
+                : "Zum Übertragen Fahrer anklicken · " +
+                  chaosChoice.transferDuration +
+                  " " +
+                  chaosChoice.unit +
+                  (chaosChoice.transferDuration > chaosChoice.duration
+                    ? " inkl. Zusatzstrafe"
+                    : " ohne Zusatzstrafe")}
+            </span>
+          </div>
+          <div
+            className="grid gap-2"
+            style={{
+              gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))",
+            }}
+          >
+            {chaosChoice.drivers.map((d) => {
+              const trigger = d.id === chaosChoice.trigger;
+              const selected = d.id === chaosChoice.assigned;
+              const transferred = chaosChoice.trigger != null && !trigger;
+              return (
+                <button
+                  type="button"
+                  key={d.id}
+                  aria-pressed={selected}
+                  disabled={busy || !connected || !d.active}
+                  onClick={() => {
+                    if (!selected) assign(d.id);
+                  }}
+                  className={
+                    "rounded-lg border px-2 py-2 text-left disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-white " +
+                    (selected
+                      ? "border-amber-300 bg-amber-300 text-zinc-950"
+                      : trigger
+                        ? "border-sky-300 bg-sky-950 text-sky-100"
+                        : "border-zinc-600 bg-zinc-800 hover:border-amber-300")
+                  }
+                >
+                  <span className="block truncate font-bold" title={d.name}>
+                    R{d.id + 1} · {d.name || "Regler " + (d.id + 1)}
+                  </span>
+                  <span className="block text-xs">
+                    {trigger
+                      ? "Auslöser"
+                      : !d.active
+                        ? "Nicht aktiv"
+                        : selected
+                          ? "Strafe zugeordnet"
+                          : "Strafe zuweisen"}
+                  </span>
+                  <span className="block font-semibold">
+                    {selected
+                      ? "Strafe · " +
+                        (transferred
+                          ? chaosChoice.transferDuration
+                          : chaosChoice.duration) +
+                        " " +
+                        chaosChoice.unit
+                      : trigger
+                        ? "Zurückgeben"
+                        : d.active
+                          ? "Auswählen"
+                          : "–"}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </>
       ) : (
         <p className="font-semibold text-amber-300">{chaosWarning.message}</p>
       )}
       {error?.token === token && <p>{error.message}</p>}
-      <button
-        className="mt-2 underline"
-        type="button"
-        onClick={() => dismiss(token)}
-      >
-        {chaosChoice ? "Ohne Strafe schließen" : "Schließen"}
-      </button>
+      {chaosChoice?.assigned == null && (
+        <button
+          className="mt-2 underline"
+          type="button"
+          onClick={() => dismiss(token)}
+        >
+          {chaosChoice ? "Ohne Strafe schließen" : "Schließen"}
+        </button>
+      )}
     </aside>
   );
 }
@@ -199,8 +269,7 @@ export function ChaosSettings() {
         >
           <p>
             Für gestartete Sitzungen mit USB und Cockpit-XP. Kanal 3 ist für
-            Chaos reserviert. Die Drosselung erfolgt bei bestätigter
-            Unterbrechung und erneut bei Grün.
+            Chaos reserviert. Die Strafe wird beim Stopp zugeordnet. Die Drosselung beginnt bei Grün.
           </p>
           <label className="block">
             Freigabe der Originalgeschwindigkeit
@@ -309,6 +378,72 @@ export function ChaosSettings() {
                   )}
                 </>
               )}
+              <fieldset className="space-y-2 rounded-lg border p-3">
+                <legend className="px-1 font-semibold">
+                  Übertragung auf den Unfallverursacher
+                </legend>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="size-4"
+                    checked={rules.extraEnabled}
+                    onChange={(e) => change("extraEnabled", e.target.checked)}
+                  />
+                  Zusatzstrafe bei Übertragung
+                </label>
+                {rules.extraEnabled ? (
+                  <>
+                    <label className="block">
+                      Höhe der Zusatzstrafe
+                      <select
+                        className={field}
+                        value={rules.extraMode}
+                        onChange={(e) => change("extraMode", e.target.value)}
+                      >
+                        <option value="double">
+                          Normale Strafe verdoppeln
+                        </option>
+                        <option value="custom">
+                          Eigenen Zuschlag festlegen
+                        </option>
+                      </select>
+                    </label>
+                    {rules.extraMode === "custom" &&
+                      (rules.mode === "pit"
+                        ? number(
+                            "extraSeconds",
+                            "Zusätzliche Sekunden (1–600)",
+                            1,
+                            600,
+                          )
+                        : number(
+                            "extraLaps",
+                            "Zusätzliche Runden (1–20)",
+                            1,
+                            20,
+                          ))}
+                    <p>
+                      {rules.mode === "pit"
+                        ? Number(rules.repairSeconds) +
+                          (rules.extraMode === "double"
+                            ? Number(rules.repairSeconds)
+                            : Number(rules.extraSeconds)) +
+                          " s Reparaturzeit insgesamt"
+                        : Number(rules.laps) +
+                          (rules.extraMode === "double"
+                            ? Number(rules.laps)
+                            : Number(rules.extraLaps)) +
+                          " Strafrunden insgesamt"}{" "}
+                      bei Übertragung auf einen anderen Fahrer. Ohne erkannte
+                      Regler-ID gilt die normale Strafe.
+                    </p>
+                  </>
+                ) : (
+                  <p>
+                    Die normale Strafe kann ohne Zuschlag übertragen werden.
+                  </p>
+                )}
+              </fieldset>
               <fieldset className="space-y-2 rounded-lg border p-3">
                 <legend className="px-1 font-semibold">
                   Chaos-Überwachung
