@@ -46,6 +46,16 @@ export async function chaosRouter({ services }) {
   router.get("/monitor", (req, res) =>
     res.set("Cache-Control", "no-store").json(penalty.monitor.snapshot()),
   );
+  router.post("/extra", (req, res) => {
+    if (!penalty.monitor.setExtra(req.body?.token, req.body?.enabled))
+      return res
+        .status(409)
+        .json({
+          error: "Chaos-Zuordnung nicht mehr aktuell. Bitte Anzeige prüfen.",
+        });
+    sync.publishDevice();
+    res.json({ success: true });
+  });
   router.post("/assign", (req, res) => {
     if (!penalty.monitor.assign(req.body?.token, req.body?.controller))
       return res

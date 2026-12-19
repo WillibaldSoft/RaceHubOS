@@ -292,6 +292,9 @@ async function api(q) {
   ok('local-settings');
   await p.locator("summary").filter({hasText:"Automatische Chaos"}).click();
   const extra=p.getByLabel("Zusatzstrafe bei Übertragung");
+  const showButton=p.getByLabel("Schalter für Zusatzstrafe während der Chaos-Pause anzeigen");
+  assert(await showButton.isChecked());
+  await showButton.uncheck();
   await extra.uncheck();
   await p.getByText("Die normale Strafe kann ohne Zuschlag übertragen werden.").waitFor();
   await extra.check();
@@ -299,8 +302,11 @@ async function api(q) {
   await p.getByLabel("Zusätzliche Runden").fill("3");
   const saved=p.waitForResponse(r=>r.url().endsWith("/api/chaos-penalty") && r.request().method()==="PUT");
   await extra.locator("xpath=ancestor::form").getByText("Speichern",{exact:true}).click();
-  assert.equal((await (await saved).json()).extraLaps,3);
-  const choice={token:"test-stop",trigger:0,assigned:0,duration:1,transferDuration:4,unit:"Rd.",
+  const savedRules=await (await saved).json();
+  assert.equal(savedRules.extraLaps,3);
+  assert.equal(savedRules.showExtraButton,false);
+  assert.equal(savedRules.extraEnabled,true);
+  const choice={token:"test-stop",showExtraButton:false,extraEnabled:true,trigger:0,assigned:0,duration:1,transferDuration:4,unit:"Rd.",
     drivers:Array.from({length:6},(_,id)=>({id,name:"Pilot "+(id+1),active:true}))};
   await p.route("**/api/bluetooth/status",r=>r.fulfill({json:{connected:true,deviceType:"controlUnit",
     lastStatusAt:Date.now(),serverTime:Date.now(),serverId:"mock",lastStatus:{start:1,mode:5,pit:[],fuel:[]},chaosChoice:choice}}));
@@ -311,6 +317,13 @@ async function api(q) {
   const transfer=p.waitForRequest(r=>r.url().endsWith("/api/chaos-penalty/assign"));
   await p.getByRole("button",{name:/Pilot 4/}).click();
   assert.deepEqual((await transfer).postDataJSON(),{token:"test-stop",controller:3});
+  await p.route("**/api/chaos-penalty/extra",r=>r.fulfill({json:{success:true}}));
+  assert.equal(await p.getByRole("button",{name:"Zusatzstrafe AN"}).count(),0);
+  choice.showExtraButton=true;
+  await p.reload();
+  const toggle=p.waitForRequest(r=>r.url().endsWith("/api/chaos-penalty/extra"));
+  await p.getByRole("button",{name:"Zusatzstrafe AN"}).click();
+  assert.deepEqual((await toggle).postDataJSON(),{token:"test-stop",enabled:false});
   ok("chaos-transfer");
   assert.equal(errors.length, 0, errors.join("\n"));
   await browser.close();

@@ -1,6 +1,7 @@
 import { ChaosMonitor } from "./chaosMonitor.js";
 const monitoring = { emergencyStop: false, stopDelayMs: 350 };
 const transfer = {
+  showExtraButton: true,
   extraEnabled: true,
   extraMode: "double",
   extraSeconds: 10,
@@ -34,6 +35,7 @@ export function validRules(value) {
     Object.keys(phases).every((key) => typeof value[key] === "boolean") &&
     ["off", "lap", "pit"].includes(value.mode) &&
     ["pit", "fuel"].includes(value.trigger) &&
+    typeof value.showExtraButton === "boolean" &&
     typeof value.extraEnabled === "boolean" &&
     ["double", "custom"].includes(value.extraMode) &&
     within(value.extraSeconds, 1, 600) &&
@@ -152,17 +154,17 @@ export class ChaosPenalty {
     this.write(p);
     return true;
   }
-  duration(transferred = false) {
+  duration(withExtra = false) {
     const r = this.rules,
       pit = r.mode === "pit";
     const base = pit ? r.repairSeconds : r.laps;
-    if (!transferred || !r.extraEnabled) return base;
+    if (!withExtra) return base;
     return (
       base +
       (r.extraMode === "double" ? base : pit ? r.extraSeconds : r.extraLaps)
     );
   }
-  apply(id, transferred = false) {
+  apply(id, withExtra = false) {
     const driver = this.driver(id),
       cu = this.sync.source,
       s = this.sync.sessionService;
@@ -185,11 +187,11 @@ export class ChaosPenalty {
           limit,
           left:
             this.rules.mode === "lap"
-              ? this.duration(transferred)
+              ? this.duration(withExtra)
               : this.rules.laps,
           seconds:
             this.rules.mode === "pit"
-              ? this.duration(transferred)
+              ? this.duration(withExtra)
               : this.rules.repairSeconds,
           session: s.activeSessionId,
         };

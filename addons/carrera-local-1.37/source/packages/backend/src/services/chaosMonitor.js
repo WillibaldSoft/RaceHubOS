@@ -63,7 +63,9 @@ export class ChaosMonitor {
       trigger: this.stop.trigger ?? null,
       assigned: this.stop.penalty?.id ?? null,
       duration: o.duration(),
-      transferDuration: o.duration(true),
+      showExtraButton: o.rules.showExtraButton,
+      extraEnabled: this.stop.extraEnabled,
+      transferDuration: o.duration(this.stop.extraEnabled),
       unit: o.rules.mode === "pit" ? "s" : "Rd.",
       drivers: Array.from({ length: 6 }, (_, id) => id)
         .filter((id) => o.sync.sessionService.getDriverByController(id))
@@ -73,6 +75,35 @@ export class ChaosMonitor {
           active: !!o.driver(id),
         })),
     };
+  }
+  setExtra(token, enabled) {
+    const choice = this.manual(),
+      o = this.owner;
+    if (
+      !choice ||
+      choice.token !== token ||
+      !choice.showExtraButton ||
+      choice.trigger == null ||
+      typeof enabled !== "boolean"
+    )
+      return false;
+    const stop = this.stop,
+      p = stop.penalty;
+    if (!p || p.release || o.cars.get(p.id) !== p || !o.driver(p.id))
+      return false;
+    // Recompute from the base rule. Never reassign a car or write to the CU.
+    if (p.id !== stop.trigger) {
+      if (o.rules.mode === "pit") p.seconds = o.duration(enabled);
+      else p.left = o.duration(enabled);
+    }
+    stop.extraEnabled = enabled;
+    stop.token = randomUUID();
+    this.log(
+      "Zusatzstrafe für diese Übertragung " +
+        (enabled ? "aktiviert" : "deaktiviert"),
+      p.id,
+    );
+    return true;
   }
   assign(token, id) {
     const choice = this.manual();
@@ -111,7 +142,7 @@ export class ChaosMonitor {
       old = stop.penalty;
     const previous = o.cars.get(id);
     const transferred = stop.trigger != null && id !== stop.trigger;
-    const next = o.apply(id, transferred);
+    const next = o.apply(id, transferred && stop.extraEnabled);
     if (!next) return false;
     if (old) {
       if (stop.previous && o.driver(old.id)) {
@@ -196,6 +227,7 @@ export class ChaosMonitor {
         session: o.sync.sessionService.activeSessionId,
         token: randomUUID(),
         ambiguous: signal?.ambiguous,
+        extraEnabled: o.rules.extraEnabled,
       };
       this.signal = null;
       this.blocked = false;

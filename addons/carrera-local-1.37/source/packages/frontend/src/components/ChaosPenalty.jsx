@@ -62,10 +62,10 @@ export function ChaosControl() {
   const [error, setError] = useState(null);
   const token = chaosChoice?.token || chaosWarning?.token;
   if (!token || token === dismissed) return null;
-  async function assign(controller) {
+  async function update(path, data) {
     lock(true);
     try {
-      await api("/assign", "POST", { token, controller });
+      await api(path, "POST", { token, ...data });
       setError(null);
     } catch (e) {
       setError({ token, message: e.message });
@@ -98,14 +98,30 @@ export function ChaosControl() {
             <span>
               {chaosChoice.trigger == null
                 ? "Nur bei einem Abflug den Fahrer auswählen."
-                : "Zum Übertragen Fahrer anklicken · " +
+                : "Bei Übertragung · " +
                   chaosChoice.transferDuration +
                   " " +
-                  chaosChoice.unit +
-                  (chaosChoice.transferDuration > chaosChoice.duration
-                    ? " inkl. Zusatzstrafe"
-                    : " ohne Zusatzstrafe")}
+                  chaosChoice.unit}
             </span>
+            {chaosChoice.showExtraButton && chaosChoice.trigger != null && (
+              <button
+                type="button"
+                disabled={busy || !connected}
+                aria-pressed={chaosChoice.extraEnabled}
+                title="Nur für diese Unterbrechung und bei Übertragung auf einen anderen Fahrer"
+                onClick={() =>
+                  update("/extra", { enabled: !chaosChoice.extraEnabled })
+                }
+                className={
+                  "rounded-lg border px-3 py-2 font-bold disabled:opacity-60 " +
+                  (chaosChoice.extraEnabled
+                    ? "bg-amber-300 border-amber-300 text-zinc-950"
+                    : "bg-zinc-800 border-zinc-400 text-white")
+                }
+              >
+                Zusatzstrafe {chaosChoice.extraEnabled ? "AN" : "AUS"}
+              </button>
+            )}
           </div>
           <div
             className="grid gap-2"
@@ -124,7 +140,7 @@ export function ChaosControl() {
                   aria-pressed={selected}
                   disabled={busy || !connected || !d.active}
                   onClick={() => {
-                    if (!selected) assign(d.id);
+                    if (!selected) update("/assign", { controller: d.id });
                   }}
                   className={
                     "rounded-lg border px-2 py-2 text-left disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-white " +
@@ -269,7 +285,8 @@ export function ChaosSettings() {
         >
           <p>
             Für gestartete Sitzungen mit USB und Cockpit-XP. Kanal 3 ist für
-            Chaos reserviert. Die Strafe wird beim Stopp zugeordnet. Die Drosselung beginnt bei Grün.
+            Chaos reserviert. Die Strafe wird beim Stopp zugeordnet. Die
+            Drosselung beginnt bei Grün.
           </p>
           <label className="block">
             Freigabe der Originalgeschwindigkeit
@@ -391,6 +408,21 @@ export function ChaosSettings() {
                   />
                   Zusatzstrafe bei Übertragung
                 </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="size-4"
+                    checked={rules.showExtraButton}
+                    onChange={(e) =>
+                      change("showExtraButton", e.target.checked)
+                    }
+                  />
+                  Schalter für Zusatzstrafe während der Chaos-Pause anzeigen
+                </label>
+                <p>
+                  Bei ausgeblendetem Schalter gilt für jede Übertragung die
+                  gespeicherte Einstellung. Die Fahrerwahl bleibt verfügbar.
+                </p>
                 {rules.extraEnabled ? (
                   <>
                     <label className="block">

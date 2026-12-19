@@ -455,3 +455,76 @@ test("older configuration and validation of additional penalty", () => {
   ])
     assert.equal(validRules({ ...defaults, ...invalid }), false);
 });
+test("stop override before and after transfer resets at next stop", async () => {
+  for (const mode of ["lap", "pit"]) {
+    const { p, id, tick, writes } = watch({
+      mode,
+      extraEnabled: false,
+      extraMode: "custom",
+      extraSeconds: 7,
+      extraLaps: 3,
+    });
+    const m = p.monitor,
+      duration = () =>
+        p.view()[0].remainingSeconds ?? p.view()[0].remainingLaps;
+    await id();
+    tick(1);
+    const old = m.manual().token;
+    assert.ok(m.setExtra(old, true));
+    assert.equal(m.setExtra(old, false), false);
+    assert.equal(duration(), mode === "pit" ? 10 : 1);
+    assert.ok(m.assign(m.manual().token, 3));
+    assert.equal(duration(), mode === "pit" ? 17 : 4);
+    assert.ok(m.setExtra(m.manual().token, false));
+    assert.equal(duration(), mode === "pit" ? 10 : 1);
+    assert.ok(m.setExtra(m.manual().token, true));
+    assert.equal(duration(), mode === "pit" ? 17 : 4);
+    assert.equal(p.view()[0].controller, 3);
+    assert.deepEqual(writes, []);
+    const token = m.manual().token;
+    tick(2);
+    assert.equal(m.setExtra(token, false), false);
+    tick();
+    await flush();
+    await id(0, 4567);
+    tick(1);
+    assert.equal(m.manual().extraEnabled, false);
+    assert.equal(p.rules.extraEnabled, false);
+  }
+});
+test("double can be disabled for one transfer, no surcharge without ID", async () => {
+  const { p, id, tick } = watch({ mode: "pit" });
+  const m = p.monitor;
+  tick(1);
+  tick(1, 800);
+  assert.equal(m.setExtra(m.manual().token, true), false);
+  tick();
+  await id();
+  tick(1);
+  assert.ok(m.assign(m.manual().token, 3));
+  assert.equal(p.view()[0].remainingSeconds, 20);
+  assert.equal(m.setExtra(m.manual().token, "false"), false);
+  assert.ok(m.setExtra(m.manual().token, false));
+  assert.equal(p.view()[0].remainingSeconds, 10);
+  assert.equal(p.rules.extraEnabled, true);
+});
+test("hidden button locks the saved surcharge without blocking transfers", async () => {
+  const { showExtraButton, ...old } = defaults;
+  assert.equal(loadRules(old).showExtraButton, true);
+  assert.equal(validRules({ ...old, showExtraButton: "false" }), false);
+  for (const extraEnabled of [true, false]) {
+    const { p, id, tick } = watch({
+      mode: "pit",
+      extraEnabled,
+      showExtraButton: false,
+    });
+    await id();
+    tick(1);
+    const m = p.monitor;
+    assert.equal(m.manual().showExtraButton, false);
+    assert.equal(m.setExtra(m.manual().token, !extraEnabled), false);
+    assert.ok(m.assign(m.manual().token, 3));
+    assert.equal(m.setExtra(m.manual().token, !extraEnabled), false);
+    assert.equal(p.view()[0].remainingSeconds, extraEnabled ? 20 : 10);
+  }
+});
