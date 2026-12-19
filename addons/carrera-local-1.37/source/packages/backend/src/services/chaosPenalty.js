@@ -1,0 +1,254 @@
+import { ChaosMonitor } from "./chaosMonitor.js";
+const monitoring = { emergencyStop: false, stopDelayMs: 350 };
+const phases = { practice: false, qualif: false, race: true };
+
+export const defaults = {
+  ...phases,
+  ...monitoring,
+  mode: "lap",
+  percent: 50,
+  laps: 1,
+  minLapMs: 1000,
+  repairSeconds: 10,
+  trigger: "pit",
+  windowMs: 750,
+};
+
+export function loadRules(value) {
+  // Before per-session switches, the penalty only applied to races.
+  const rules = { ...phases, ...monitoring, ...value };
+  return validRules(rules) ? rules : { ...defaults, mode: "off" };
+}
+
+export function validRules(value) {
+  const within = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+  return (
+    value &&
+    Object.keys(phases).every((key) => typeof value[key] === "boolean") &&
+    ["off", "lap", "pit"].includes(value.mode) &&
+    ["pit", "fuel"].includes(value.trigger) &&
+    within(value.percent, 1, 99) &&
+    within(value.laps, 1, 20) &&
+    within(value.minLapMs, 0, 600000) &&
+    within(value.repairSeconds, 1, 600) &&
+    typeof value.emergencyStop === "boolean" &&
+    within(value.stopDelayMs, 200, 1700) &&
+    (!value.emergencyStop || value.stopDelayMs + 300 <= value.windowMs) &&
+    within(value.windowMs, 50, 2000)
+  );
+}
+
+export class ChaosPenalty {
+  constructor(sync, rules, clock = () => performance.now()) {
+    this.sync = sync;
+    this.rules = rules;
+    this.clock = clock;
+    this.cars = new Map();
+    this.monitor = new ChaosMonitor(this);
+  }
+  reset() {
+    this.cars.clear();
+    this.monitor.clear();
+    this.previous = null;
+  }
+  disconnect() {
+    this.monitor.clear();
+    this.previous = null;
+    for (const p of this.cars.values()) {
+      p.repair = null;
+      p.line = null;
+      p.retry = true;
+    }
+  }
+  eligible() {
+    const s = this.sync.sessionService,
+      cu = this.sync.source;
+    return (
+      this.rules.mode !== "off" &&
+      cu?.serial &&
+      cu.transport === cu.serial &&
+      cu.connected &&
+      Object.hasOwn(phases, s?.currentPhase) &&
+      this.rules[s.currentPhase] === true &&
+      !!s.activeSessionId &&
+      !!s.sessionConfig?.startedAt &&
+      ["active", "finishing"].includes(s.sessionStatus) &&
+      !s._finishing
+    );
+  }
+  driver(id) {
+    const s = this.sync.sessionService;
+    const driver = s.getDriverByController(id);
+    return driver && !driver._throttled && !s.hasDriverFinished(driver)
+      ? driver
+      : null;
+  }
+  timer({ controller: id, sector, timestamp }) {
+    if (!this.eligible()) return false;
+    if (sector === 3) {
+      this.monitor.receive(id, timestamp);
+      return true;
+    }
+    const p = this.cars.get(id);
+    if (
+      !p ||
+      p.release ||
+      sector !== 1 ||
+      this.previous?.start !== 0 ||
+      this.rules.mode !== "lap" ||
+      !this.driver(id)
+    )
+      return false;
+    if (p.line == null || timestamp < p.line) p.line = timestamp;
+    else if (timestamp > p.line && timestamp - p.line >= this.rules.minLapMs) {
+      p.line = timestamp;
+      if (--p.left === 0) this.release(id);
+    }
+    return false;
+  }
+  write(p) {
+    // Programming speed while stopped can interrupt the CU light sequence.
+    if (this.previous?.start !== 0 || p.busy) {
+      p.retry = true;
+      return;
+    }
+    if (!this.eligible() || !this.driver(p.id)) return;
+    const restoring = p.release;
+    p.busy = true;
+    p.retry = false;
+    const cu = this.sync.source;
+    cu.setSpeed(p.id, restoring ? p.original : p.limit)
+      .then(() => {
+        p.error = false;
+        if (restoring && this.cars.get(p.id) === p && !p.retry)
+          this.cars.delete(p.id);
+      })
+      .catch((err) => {
+        p.error = true;
+        p.retry = true;
+        p.after = this.clock() + 1000;
+        console.warn("[Chaos] Regler", p.id + 1, err.message);
+      })
+      .finally(() => {
+        p.busy = false;
+        this.sync.publishDevice();
+      });
+  }
+  release(id) {
+    const p = this.cars.get(id);
+    if (!p || !this.eligible() || !this.driver(id)) return false;
+    p.release = true;
+    this.write(p);
+    return true;
+  }
+  apply(id) {
+    const driver = this.driver(id),
+      cu = this.sync.source,
+      s = this.sync.sessionService;
+    if (driver) {
+      const original =
+        this.cars.get(id)?.original ??
+        cu.speedLevels?.get(id) ??
+        Math.max(
+          1,
+          Math.min(10, Math.round((driver.car?.maxSpeed ?? 100) / 10)),
+        );
+      if (original > 0) {
+        const limit = Math.max(
+          1,
+          Math.floor((original * this.rules.percent) / 100),
+        );
+        const p = {
+          id,
+          original,
+          limit,
+          left: this.rules.laps,
+          session: s.activeSessionId,
+        };
+        this.cars.set(id, p);
+        this.write(p);
+      }
+    }
+  }
+  status(status) {
+    const prev = this.previous,
+      now = this.clock(),
+      s = this.sync.sessionService;
+    this.previous = status;
+    if (!s?.activeSessionId || s._finishing || !s.isActive()) {
+      this.reset();
+      return;
+    }
+    if (!this.eligible()) {
+      this.disconnect();
+      this.previous = status;
+      return;
+    }
+    this.monitor.status(prev, status, now);
+    for (const [id, p] of this.cars) {
+      if (p.session !== s.activeSessionId || !this.driver(id)) {
+        this.cars.delete(id);
+        continue;
+      }
+      const green = status.start === 0;
+      if (green && prev?.start !== 0) p.retry = true;
+      if (green && p.retry && !p.busy && (!p.after || now >= p.after))
+        this.write(p);
+      if (p.release || this.rules.mode !== "pit") continue;
+      const inPit = green && status.mode & 4 && status.pit?.[id] === true;
+      if (!inPit || now - p.lastSample > 1500) p.repair = null;
+      if (inPit) {
+        const filling =
+          status.mode & 1 &&
+          status.fuel?.[id] > prev?.fuel?.[id] &&
+          prev?.start === 0 &&
+          prev.mode & 4 &&
+          now - p.lastSample <= 1500;
+        if (this.rules.trigger === "pit" || filling) p.repair ??= now;
+        if (
+          p.repair != null &&
+          now - p.repair >= this.rules.repairSeconds * 1000
+        )
+          this.release(id);
+      }
+      p.lastSample = now;
+    }
+  }
+  view() {
+    return Array.from(this.cars.values(), (p) => {
+      const byLap = this.rules.mode === "lap";
+      const elapsed = p.repair == null ? 0 : p.lastSample - p.repair;
+      const seconds = Math.max(
+        0,
+        Math.ceil(this.rules.repairSeconds - elapsed / 1000),
+      );
+      let label;
+      if (p.error) label = "CU-Fehler · neuer Versuch";
+      else if (p.release) label = "Freigabe läuft";
+      else if (byLap)
+        label =
+          (p.line == null ? "Ab Start/Ziel · " : "Noch ") + p.left + " Rd.";
+      else {
+        const action =
+          p.repair != null
+            ? "Reparatur"
+            : this.rules.trigger === "fuel"
+              ? "Tanken"
+              : "Boxenstopp";
+        label = action + " · " + seconds + " s";
+      }
+      return {
+        sessionId: p.session,
+        controller: p.id,
+        limit: p.limit,
+        original: p.original,
+        remainingLaps: byLap ? p.left : null,
+        remainingSeconds: byLap ? null : seconds,
+        waitingForLine: byLap && p.line == null,
+        repairing: !byLap && p.repair != null,
+        pending: Boolean(p.release || p.error),
+        label,
+      };
+    });
+  }
+}

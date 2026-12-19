@@ -1,0 +1,360 @@
+import { loadRules } from "../source/packages/backend/src/services/chaosPenalty.js";
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  ChaosPenalty,
+  defaults,
+  validRules,
+} from "../source/packages/backend/src/services/chaosPenalty.js";
+import { ControlUnit } from "../../../RaceHubOS-1.37/packages/backend/src/services/controlUnit.js";
+import { SyncService } from "../../../RaceHubOS-1.37/packages/backend/src/services/SyncService.js";
+import EventEmitter from "node:events";
+const flush = () => new Promise((r) => setImmediate(r));
+function setup(options = {}) {
+  let now = 0;
+  const writes = [];
+  const serial = new EventEmitter();
+  const cu = new ControlUnit({ ble: new EventEmitter(), serial });
+  cu.connected = true;
+  cu.transport = serial;
+  cu.setSpeed = async (id, speed) => {
+    writes.push([id, speed]);
+    cu.speedLevels.set(id, speed);
+  };
+  const sync = new SyncService(null);
+  sync.source = cu;
+  const drivers = [
+    { controller: 0, car: { maxSpeed: 80 } },
+    { controller: 3, car: { maxSpeed: 100 } },
+  ];
+  const s = (sync.sessionService = {
+    sessionConfig: { startedAt: 1 },
+    currentPhase: "race",
+    activeSessionId: 1,
+    sessionStatus: "active",
+    isActive: () => true,
+    getDriverByController: (id) => drivers.find((d) => d.controller === id),
+    hasDriverFinished: (d) => d.finished,
+    onRaceStart() {},
+    handleLap() {},
+  });
+  const p = (sync.chaos = new ChaosPenalty(
+    sync,
+    { ...defaults, ...options },
+    () => now,
+  ));
+  const status = (start = 0, pit = false, fuel = 1, dt = 500) => {
+    now += dt;
+    sync.handleStatus({ start, pit: [pit], fuel: [fuel], mode: 5 });
+  };
+  const trigger = async (id = 0) => {
+    await sync.handleTimerEvent({
+      controller: id,
+      timestamp: 1000 + now,
+      sector: 3,
+    });
+    status(1);
+    await flush();
+  };
+  const line = async (timestamp) => {
+    await sync.handleTimerEvent({ controller: 0, sector: 1, timestamp });
+    await flush();
+  };
+  status();
+  return { sync, p, cu, s, writes, status, trigger, line, drivers };
+}
+test("real adapter frames record immediately, program only on green, separate controllers", async () => {
+  const { cu, sync, writes } = setup();
+  for (const [raw, id] of [
+    ["?1006672893:", 0],
+    ["?40066554839", 3],
+  ]) {
+    await sync.handleTimerEvent(cu.parseTimer(Buffer.from(raw)));
+    assert.equal(writes.length, id === 0 ? 0 : 1);
+    sync.handleStatus(cu.parseStatus(Buffer.from("?:>>>>>>001500800<")));
+    assert.equal(writes.length, id === 0 ? 0 : 1);
+    assert.ok(sync.chaos.cars.has(id));
+    await flush();
+    sync.handleStatus(cu.parseStatus(Buffer.from("?:>>>>>>000500800;")));
+    await flush();
+  }
+  assert.deepEqual(writes, [
+    [0, 4],
+    [0, 4],
+    [3, 5],
+  ]);
+});
+test("repeat does not compound; two full laps, bounce ignored, actual previous speed restored", async () => {
+  const { cu, trigger, status, line, writes, p } = setup({ laps: 2 });
+  cu.speedLevels.set(0, 7);
+  for (let i = 0; i < 2; i++) {
+    await trigger();
+    status();
+    await flush();
+  }
+  await line(100);
+  await line(200);
+  await line(6100);
+  assert.equal(p.cars.get(0).left, 1);
+  assert.deepEqual(writes.at(-1), [0, 3]);
+  await line(12100);
+  assert.deepEqual(writes.at(-1), [0, 7]);
+  assert.equal(p.cars.size, 0);
+});
+test("repair needs uninterrupted pit time; optional fuel rise", async () => {
+  for (const triggerMode of ["pit", "fuel"]) {
+    const { trigger, status, p, writes } = setup({
+      mode: "pit",
+      trigger: triggerMode,
+      repairSeconds: 2,
+    });
+    await trigger();
+    status();
+    await flush();
+    status(0, true, 1);
+    assert.equal(p.cars.get(0).repair != null, triggerMode === "pit");
+    status(0, true, 2);
+    status(0, false, 2);
+    status(0, true, 2, 3000);
+    status(0, true, 3);
+    status(0, true, 3);
+    assert.equal(writes.length, 1);
+    status(0, true, 3);
+    status(0, true, 3);
+    status(0, true, 3);
+    await flush();
+    assert.deepEqual(writes, [
+      [0, 4],
+      [0, 8],
+    ]);
+  }
+});
+test("no penalty for ordinary CU start, late confirmation, unknown slot, practice, finished driver or simulator", async () => {
+  const { trigger, status, p, writes, s, cu, drivers } = setup({
+    windowMs: 100,
+  });
+  status(1);
+  status();
+  await trigger();
+  p.rules.windowMs = 750;
+  status();
+  await trigger(2);
+  s.currentPhase = "practice";
+  status();
+  await trigger();
+  s.currentPhase = "race";
+  drivers[0].finished = true;
+  status();
+  await trigger();
+  drivers[0].finished = false;
+  cu.transport = cu.ble;
+  status();
+  await trigger();
+  assert.deepEqual(writes, []);
+  assert.ok(validRules(defaults));
+  assert.ok(!validRules({ ...defaults, percent: 110 }));
+});
+test("no restoration over finish throttle; explicit manual release", async () => {
+  const { trigger, status, p, writes, drivers } = setup();
+  await trigger();
+  status();
+  await flush();
+  assert.ok(p.release(0));
+  await flush();
+  assert.deepEqual(writes.at(-1), [0, 8]);
+  await trigger();
+  drivers[0]._throttled = true;
+  status();
+  assert.equal(p.cars.size, 0);
+  assert.deepEqual(writes.at(-1), [0, 8]);
+});
+test("each phase is independent for all eight switch combinations", async () => {
+  for (let bits = 0; bits < 8; bits++) {
+    const flags = {
+      practice: !!(bits & 1),
+      qualif: !!(bits & 2),
+      race: !!(bits & 4),
+    };
+    for (const phase of ["practice", "qualif", "race", "balancing"]) {
+      const { s, status, trigger, writes } = setup(flags);
+      s.currentPhase = phase;
+      status();
+      await trigger();
+      status();
+      assert.deepEqual(
+        writes,
+        flags[phase] ? [[0, 4]] : [],
+        phase + " " + bits,
+      );
+    }
+  }
+});
+test("prior settings keep race-only scope, global off overrides switches", async () => {
+  const { practice, qualif, race, ...old } = defaults;
+  assert.deepEqual(loadRules({ ...old, percent: 37 }), {
+    ...defaults,
+    percent: 37,
+  });
+  assert.equal(validRules({ ...defaults, qualif: "false" }), false);
+  const { trigger, writes } = setup({ mode: "off", race: true });
+  await trigger();
+  assert.deepEqual(writes, []);
+});
+
+test("driver badge tracks complete laps and disappears after release", async () => {
+  const { p, trigger, status, line } = setup({ laps: 2 });
+  await trigger(3);
+  assert.equal(p.view()[0].controller, 3);
+  assert.equal(p.view()[0].sessionId, 1);
+  assert.equal(p.view()[0].remainingLaps, 2);
+  assert.equal(p.view()[0].waitingForLine, true);
+  status();
+  await flush();
+  await trigger();
+  status();
+  await flush();
+  await line(5000);
+  await line(10000);
+  assert.deepEqual(
+    p.view().map((x) => [x.controller, x.remainingLaps]),
+    [
+      [3, 2],
+      [0, 1],
+    ],
+  );
+  await line(15000);
+  assert.deepEqual(
+    p.view().map((x) => x.controller),
+    [3],
+  );
+});
+
+test("driver badge counts down only during a continuous repair", async () => {
+  const { p, trigger, status } = setup({ mode: "pit", repairSeconds: 10 });
+  await trigger();
+  assert.equal(p.view()[0].remainingSeconds, 10);
+  assert.equal(p.view()[0].repairing, false);
+  status(0, true);
+  await flush();
+  for (let i = 0; i < 6; i++) status(0, true);
+  assert.equal(p.view()[0].remainingSeconds, 7);
+  assert.equal(p.view()[0].repairing, true);
+  status(0, false);
+  assert.equal(p.view()[0].remainingSeconds, 10);
+  assert.equal(p.view()[0].repairing, false);
+  status(0, true);
+  for (let i = 0; i < 20; i++) status(0, true);
+  await flush();
+  assert.deepEqual(p.view(), []);
+});
+function watch(options = { emergencyStop: true }) {
+  const ctx = setup(options),
+    sent = [];
+  ctx.cu.serial.send = async (buf) => {
+    sent.push(buf);
+    ctx.cu.handleData(Buffer.from("T"));
+  };
+  return {
+    ...ctx,
+    sent,
+    tick: (start = 0, dt = 100) => ctx.status(start, false, 1, dt),
+    id: (controller = 0, timestamp = 1234) =>
+      ctx.sync.handleTimerEvent({ controller, sector: 3, timestamp }),
+  };
+}
+test("monitor matches either order once", async () => {
+  for (const late of [false, true]) {
+    const { tick, id, writes, sent } = watch();
+    if (!late) {
+      await id();
+      tick();
+    }
+    tick(1);
+    await id();
+    await id();
+    tick(1);
+    await flush();
+    assert.equal(writes.length, 0);
+    tick();
+    assert.equal(writes.length, 1);
+    assert.equal(sent.length, 0);
+  }
+});
+test("passive by default and warns on missing confirmation", async () => {
+  const { tick, id, p, sent, sync } = watch({});
+  assert.equal(sync.effectivePollInterval(), 100);
+  await id();
+  for (let i = 0; i < 9; i++) tick();
+  await flush();
+  assert.ok(p.monitor.warning);
+  assert.equal(sent.length, 0);
+});
+test("one software press, penalty only on actual stop", async () => {
+  const { tick, id, writes, sent } = watch();
+  await id(3);
+  for (let i = 0; i < 3; i++) tick();
+  await flush();
+  assert.equal(sent.length, 0);
+  tick();
+  await flush();
+  await id(3);
+  tick();
+  await flush();
+  assert.equal(sent.length, 1);
+  assert.equal(writes.length, 0);
+  tick(1);
+  await flush();
+  assert.equal(writes.length, 0);
+  tick();
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][0], 3);
+});
+test("cancel on CU stop before dispatch, error, gap, competing signals or paused session", async () => {
+  for (const cause of ["stop", "error", "gap", "multiple", "pause"]) {
+    const { tick, id, p, s, sent } = watch();
+    await id();
+    if (cause === "multiple") await id(3);
+    if (cause === "gap") tick(0, 320);
+    if (cause === "error") p.monitor.fault("timeout");
+    for (let i = 0; i < 4; i++) tick();
+    if (cause === "stop") tick(1);
+    if (cause === "pause") s.sessionStatus = "paused";
+    await flush();
+    assert.equal(sent.length, 0, cause);
+  }
+});
+test("unidentified stop requires current token and can be assigned only once", async () => {
+  const { tick, p, writes } = watch();
+  tick(1);
+  assert.equal(p.monitor.manual(), null);
+  tick(1, 800);
+  const { token } = p.monitor.manual();
+  assert.equal(p.monitor.assign("expired", 0), false);
+  assert.equal(p.monitor.assign(token, 3), true);
+  assert.equal(p.monitor.assign(token, 0), false);
+  await flush();
+  assert.equal(writes.length, 0);
+  tick();
+  assert.ok(p.monitor.warning);
+  assert.equal(writes.length, 1);
+});
+test("first chaos and manual release never program the CU during lights", async () => {
+  const { trigger, p, writes, status } = setup();
+  await trigger();
+  assert.equal(p.view().length, 1);
+  for (const light of [1, 1, 2, 3, 4, 5, 6, 7]) status(light);
+  assert.deepEqual(writes, []);
+  status();
+  await flush();
+  assert.deepEqual(writes, [[0, 4]]);
+  assert.equal(p.monitor.warning, null);
+  status(1);
+  assert.ok(p.release(0));
+  status(1);
+  assert.deepEqual(writes, [[0, 4]]);
+  status();
+  assert.deepEqual(writes, [
+    [0, 4],
+    [0, 8],
+  ]);
+});

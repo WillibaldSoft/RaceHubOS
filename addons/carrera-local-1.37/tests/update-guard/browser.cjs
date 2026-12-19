@@ -1,0 +1,308 @@
+const { chromium } = require(
+  require("path").join(
+    process.env.GUARD_REQUIRE_HOST,
+    "node_modules/playwright",
+  ),
+);
+const assert = require("assert/strict");
+const fs = require("fs");
+const path = require("path");
+const out = process.env.GUARD_REPORT_DIR;
+let checks = [];
+const ok = (x) => {
+  checks.push(x);
+  console.log("OK:", x);
+};
+async function api(q) {
+  const r = await fetch(process.env.GUARD_BASE_URL + "/api/cars" + q);
+  assert(r.ok);
+  const d = await r.json();
+  assert(d.success);
+  return d;
+}
+(async () => {
+  const a = await api("?limit=1");
+  assert.equal(a.data.length, 1);
+  assert(a.scales.includes("1:43"));
+  assert(!a.scales.includes("1:64"));
+  const b = await api("?scale=1:43");
+  assert(b.data.every((c) => c.scale === "1:43"));
+  assert(b.scales.includes("1:32"));
+  assert.equal(b.total, 1);
+  const c = await api("?scale=1:43&divisionId=category-gt3");
+  assert.equal(c.total, 1);
+  assert(c.data[0].divisions.some((d) => d.id === "category-gt3"));
+  const d = await api("?deleted=true");
+  assert(d.scales.includes("1:64"));
+  assert(!d.scales.includes("1:43"));
+  ok("cars-scale-options");
+  const catalog = await fetch(process.env.GUARD_BASE_URL + "/api/catalog");
+  assert(catalog.ok);
+  assert((await catalog.json()).success);
+  const firmware = await fetch(
+    process.env.GUARD_BASE_URL + "/api/cu-firmware/status",
+  );
+  assert(firmware.ok);
+  assert.equal((await firmware.json()).data.running, false);
+  ok("addons-loaded");
+  const browser = await chromium.launch({
+    executablePath: process.env.GUARD_BROWSER,
+    args: ["--no-sandbox"],
+  });
+  global.browser = browser;
+  const p = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
+  global.debugPage = p;
+  p.setDefaultTimeout(8000);
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  await p.addInitScript(() => localStorage.setItem("racehubos-lang", "de"));
+  await p.goto(process.env.GUARD_BASE_URL + "/cars");
+  await p.getByTestId("filter-scale").waitFor();
+  await p.getByTestId("filter-scale").click();
+  await Promise.all([
+    p.waitForResponse(
+      (r) => r.url().includes("/api/cars?") && r.url().includes("scale=1%3A43"),
+    ),
+    p.getByTestId("filter-scale-option-1:43").click(),
+  ]);
+  await p.waitForTimeout(200);
+  assert.equal(
+    await p
+      .getByTestId("filter-scale-option-1:43")
+      .getAttribute("aria-checked"),
+    "true",
+  );
+  assert(await p.getByTestId("filter-scale-option-1:32").isVisible());
+  await p.keyboard.press("Escape");
+  assert.equal(await p.locator("tbody tr").count(), 1);
+  assert((await p.locator("tbody").innerText()).includes("Test 060"));
+  ok("cars-scale-filter");
+  await p.getByTestId("filter-divisions").click();
+  await p.getByTestId("filter-divisions-option-category-gt3").click();
+  await p.keyboard.press("Escape");
+  await p.waitForTimeout(400);
+  assert.equal(await p.locator("tbody tr").count(), 1);
+  await p.screenshot({
+    path: out + "/scale-category-filter.png",
+    fullPage: true,
+  });
+  ok("cars-category-filter");
+  await p.getByTestId("filter-scale").click();
+  await p.getByTestId("filter-scale-all").click();
+  await p.keyboard.press("Escape");
+  await p.getByTestId("filter-divisions").click();
+  await p.getByTestId("filter-divisions-all").click();
+  await p.keyboard.press("Escape");
+  await p.waitForTimeout(400);
+  assert.equal(await p.locator("tbody tr").count(), 50);
+  ok("cars-clear-filter");
+
+  const page1 = await api("?scale=1:32&limit=10"),
+    page2 = await api("?scale=1:32&limit=10&offset=10");
+  assert.equal(page1.data.length, 10);
+  assert.equal(page2.data.length, 10);
+  assert(!page1.data.some((x) => page2.data.some((y) => y.id === x.id)));
+  const sorted = await api("?sortBy=scale&sortOrder=desc&limit=100");
+  const values = sorted.data.map((x) => x.scale).filter(Boolean);
+  assert.deepEqual(values, [...values].sort().reverse());
+  ok("cars-pagination-sort");
+  await p.getByTestId("filter-scale").click();
+  await p.getByTestId("filter-scale-option-1:32").click();
+  await p.getByTestId("filter-scale-option-1:43").click();
+  await p.waitForTimeout(200);
+  for (const scale of ["1:32", "1:43"])
+    assert.equal(
+      await p
+        .getByTestId("filter-scale-option-" + scale)
+        .getAttribute("aria-checked"),
+      "true",
+    );
+  await p.keyboard.press("Escape");
+  ok("cars-multiselect");
+  await p.getByTestId("filter-scale").click();
+  await p.getByTestId("filter-scale-all").click();
+  await p.keyboard.press("Escape");
+  await p
+    .getByRole("checkbox", { name: "Gelöschte Einträge anzeigen" })
+    .check();
+  await p.waitForTimeout(200);
+  await p.getByTestId("filter-scale").click();
+  await p.getByTestId("filter-scale-option-1:64").waitFor();
+  assert.equal(await p.getByTestId("filter-scale-option-1:43").count(), 0);
+  await p.getByTestId("filter-scale-option-1:64").click();
+  await p.keyboard.press("Escape");
+  await p.waitForTimeout(200);
+  assert.equal(await p.locator("tbody tr").count(), 1);
+  ok("cars-deleted-filter");
+  await p.goto(process.env.GUARD_BASE_URL + "/local-regressions.html");
+  await p.waitForFunction(() => window.harnessReady);
+  const start = p.getByRole("button", { name: /^Start(en)?$/, exact: true });
+  await start.waitFor();
+  assert(await start.isDisabled());
+  assert(
+    await p.evaluate(() => {
+      const b = [...document.querySelectorAll("button")].find((b) =>
+        /^Start(en)?$/.test(b.textContent.trim()),
+      );
+      return !!(
+        b.compareDocumentPosition(document.querySelector("table")) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+      );
+    }),
+  );
+  ok("session-start-block");
+  await p.evaluate(() => window.renderCase("ready"));
+  await p.waitForTimeout(100);
+  assert(await start.isEnabled());
+  await start.click();
+  assert.equal(await p.evaluate(() => window.calls.start), 1);
+  assert(await p.getByText("Testfahrer", { exact: true }).isVisible());
+  assert((await p.getByText("Carrera Testauto", { exact: true }).count()) > 0);
+  await p.waitForTimeout(200);
+  assert.equal(await p.locator("table img").count(), 0);
+  assert((await p.locator("table svg").count()) >= 2);
+  ok("assignment-previews");
+  await p.evaluate(() => window.renderCase("reset"));
+  const reset = p.getByRole("button", { name: "Zurücksetzen", exact: true });
+  await reset.click();
+  assert.equal(await p.evaluate(() => window.calls.reset), 0);
+  await p
+    .getByRole("dialog")
+    .getByRole("button", { name: "Zurücksetzen", exact: true })
+    .click();
+  ok("session-reset-confirm");
+  const pending = p.getByRole("button", {
+    name: "Wird zurückgesetzt …",
+    exact: true,
+  });
+  assert(await pending.isDisabled());
+  await pending.dispatchEvent("click");
+  assert.equal(await p.evaluate(() => window.calls.reset), 1);
+  await p.evaluate(() => window.resolveReset({ success: false }));
+  await p.getByRole("alert").waitFor();
+  assert((await p.getByRole("alert").innerText()).includes("CU-Verbindung"));
+  assert(await reset.isEnabled());
+  ok("session-reset");
+  await p.evaluate(() => window.renderCase("offline"));
+  await p.getByRole("button", { name: /^Start(en)?$/, exact: true }).click();
+  await p.getByTestId("start-devices").waitFor();
+  assert(await p.getByText("Test-CU", { exact: true }).isVisible());
+  assert.equal(await p.evaluate(() => window.calls.connect || 0), 0);
+  await p
+    .getByTestId("start-devices")
+    .getByRole("button", { name: "Verbinden", exact: true })
+    .click();
+  assert.equal(await p.evaluate(() => window.calls.connect), 1);
+  assert.equal(await p.evaluate(() => window.calls.start), 2);
+  ok("session-connect-picker");
+  await p.evaluate(() => window.renderCase("analysis"));
+  const analysis = p.getByTestId("lap-analysis");
+  await analysis.waitFor();
+  assert.equal(await analysis.getByTestId("analysis-line").count(), 2);
+  assert.equal(await analysis.getByTestId("analysis-incident").count(), 1);
+  const radios = analysis.getByRole("radio");
+  await radios.nth(1).click();
+  assert.equal(await analysis.getByTestId("analysis-end").count(), 2);
+  await radios.nth(2).click();
+  assert.equal(await analysis.getByTestId("analysis-row").count(), 2);
+  assert.equal(
+    (
+      await analysis.getByTestId("analysis-incidents").first().innerText()
+    ).trim(),
+    "1",
+  );
+  ok("lap-analysis");
+  await p.evaluate(() => window.renderCase("decimal"));
+  await p.getByTestId("decimal-cell").waitFor();
+  assert.equal(
+    (await p.getByTestId("decimal-cell").innerText()).trim(),
+    "9,123s",
+  );
+  assert((await p.getByTestId("entity-card").innerText()).includes("9,123s"));
+  ok("driver-decimals");
+  const delayed = [];
+  await p.route("**/regression-data?**", async (route) => {
+    const u = new URL(route.request().url());
+    const query = u.searchParams.get("query");
+    const offset = u.searchParams.get("offset");
+    const body = {
+      success: true,
+      data: [{ id: query + "-" + offset }],
+      total: 100,
+      hasMore: true,
+      scales: [query],
+    };
+    if (query === "slow" || offset === "1") {
+      delayed.push(() => route.fulfill({ json: body }));
+      return;
+    }
+    await route.fulfill({ json: body });
+  });
+  await p.evaluate(() => window.renderCase("list"));
+  await p.getByTestId("list-result").waitFor();
+  await p.waitForFunction(() =>
+    document
+      .querySelector('[data-testid="list-result"]')
+      .textContent.includes("initial-0"),
+  );
+  await p.evaluate(() => window.setQuery("slow"));
+  await p.waitForTimeout(100);
+  await p.evaluate(() => window.setQuery("fast"));
+  await p.waitForFunction(() =>
+    document
+      .querySelector('[data-testid="list-result"]')
+      .textContent.includes("fast-0"),
+  );
+  await delayed.shift()();
+  await p.waitForTimeout(100);
+  assert((await p.getByTestId("list-result").innerText()).includes("fast-0"));
+  await p.evaluate(() => window.loadMore());
+  await p.waitForTimeout(100);
+  await p.evaluate(() => window.setQuery("new"));
+  await p.waitForFunction(() =>
+    document
+      .querySelector('[data-testid="list-result"]')
+      .textContent.includes("new-0"),
+  );
+  await delayed.shift()();
+  await p.waitForTimeout(100);
+  const result = JSON.parse(await p.getByTestId("list-result").innerText());
+  assert.deepEqual(result.ids, ["new-0"]);
+  assert.equal(result.loadingMore, false);
+  ok("stale-responses");
+  const plannerState = await fetch(process.env.GUARD_BASE_URL + '/api/addons/track-planner').then(r=>r.json());
+  assert(plannerState.data.compatible);
+  const enabled = await fetch(process.env.GUARD_BASE_URL+'/api/addons/track-planner',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:true})});
+  assert(enabled.ok);
+  await p.goto(process.env.GUARD_BASE_URL+'/tracks/test-track');
+  await p.getByTestId('track-profile-actions').getByRole('button').first().click();
+  await p.getByTestId('enable-track-editor').click();
+  await p.getByTestId('planner-addon-frame').waitFor();
+  const plannerFrame=p.frameLocator('[data-testid="planner-addon-frame"]');
+  await plannerFrame.getByRole('button',{name:'Speichern',exact:true}).waitFor();
+  await p.waitForTimeout(800);
+  assert((await plannerFrame.locator('#root').innerText()).length>100);
+  assert.equal(await p.getByTestId('planner-addon-host').getByRole('alert').count(),0);
+  ok('planner-bridge');
+  await p.goto(process.env.GUARD_BASE_URL+'/settings');
+  await p.getByTestId('settings-voice').waitFor();
+  await p.getByTestId('offline-voices').waitFor();
+  assert(await p.locator('summary').getByText('Renngeräusche',{exact:true}).isVisible());
+  assert(await p.locator('summary').getByText('Datensicherung und Rücksicherung',{exact:true}).isVisible());
+  ok('local-settings');
+  assert.equal(errors.length, 0, errors.join("\n"));
+  await browser.close();
+  fs.writeFileSync(
+    out + "/checks.json",
+    JSON.stringify({ checks, errors }, null, 2),
+  );
+})().catch(async (e) => {
+  if (global.debugPage)
+    await global.debugPage
+      .screenshot({ path: out + "/failure.png", fullPage: true })
+      .catch(() => {});
+  if (global.browser) await global.browser.close().catch(() => {});
+  fs.writeFileSync(out + "/checks-failure.txt", String(e.stack));
+  console.error(e);
+  process.exit(1);
+});
