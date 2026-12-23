@@ -623,7 +623,7 @@ test("Stopp sperrt die Startautomatik auch vor der Freigabe", async () => {
   assert(b.view().autoReady);
 });
 test("Zufallsweiche pro Runde, Tankroute hat Vorrang", async () => {
-  for (const roll of [0.29, 0.3]) {
+  for (const roll of [0.29, 0.59, 0.6]) {
     const { b, sync, arm, tick, sent } = setup();
     sync.sessionService.sessionDrivers.length = 1;
     Object.assign(b.profiles.get("0"), {
@@ -638,7 +638,13 @@ test("Zufallsweiche pro Runde, Tankroute hat Vorrang", async () => {
       draws++;
       return roll;
     };
-    const owner = await arm();
+    if (roll === 0.59) b.log.control("start");
+    const owner = await b.arm({
+      session: "s",
+      nonce: b.nonce,
+      confirmed: true,
+      normalSwitches: roll === 0.59,
+    });
     async function step(ms) {
       b.heartbeat(owner);
       tick(ms);
@@ -657,7 +663,7 @@ test("Zufallsweiche pro Runde, Tankroute hat Vorrang", async () => {
     assert.equal(await step(200), "C;00000000000");
     assert.equal(
       await step(350),
-      roll < 0.3 ? "C;10000000000" : "C;00000000000",
+      roll < 0.6 ? "C;10000000000" : "C;00000000000",
     );
     for (let i = 0; i < 4; i++) await step(350);
     assert.equal(c.lane, false);
@@ -666,7 +672,7 @@ test("Zufallsweiche pro Runde, Tankroute hat Vorrang", async () => {
     b.timer({ controller: 0, sector: 2, timestamp: 12000 });
     assert.equal(c.changeLane, false);
     sync.cuStatus.fuel[0] = 4;
-    assert.equal(await step(100), "C;10000000000");
+    assert.equal(await step(100), "C710000000000");
     await b.stop("Test");
   }
 });
@@ -864,10 +870,13 @@ test("Fritz f채hrt bei wiederholten Sensorl체cken mit Gas 8 bis zum n채chsten g�
     await b.stop("Test");
   }
 });
-test("Tankstopp Fritz: Gas 0 vor Bremse 10, keine Ausfahrt vor R체ckstellung", async () => {
-  for (const abort of [true, false]) {
+test("Tankstopp auf allen Reglern: Gas 0 vor Bremse 10, keine Ausfahrt vor R체ckstellung", async () => {
+  for (let slot = 0; slot < 6; slot++) {
+    const abort = slot === 1;
+    const frame = (gas, lane = 1) =>
+      "C" + "00".repeat(slot) + gas + lane + "00".repeat(5 - slot);
     const { b, sync, arm, tick, sent } = setup();
-    sync.sessionService.sessionDrivers.length = 2;
+    sync.sessionService.sessionDrivers = [{ controller: slot, driverId: "1" }];
     b.profiles.clear();
     b.profiles.set("1", {
       ...defaults()[0],
@@ -878,11 +887,11 @@ test("Tankstopp Fritz: Gas 0 vor Bremse 10, keine Ausfahrt vor R체ckstellung", a
       autoFuel: true,
     });
     const cu = sync.source;
-    cu.brakeLevels = new Map([[1, 5]]);
+    cu.brakeLevels = new Map([[slot, 5]]);
     cu.pitBrakes = new Map();
     cu.pitBrake = async (id, on, guard) => {
       assert(guard());
-      assert.equal(id, 1);
+      assert.equal(id, slot);
       sent.push(on === 7 ? "approach" : on ? "max" : "restore");
       if (on) cu.pitBrakes.set(id, on);
       else cu.pitBrakes.delete(id);
@@ -891,29 +900,34 @@ test("Tankstopp Fritz: Gas 0 vor Bremse 10, keine Ausfahrt vor R체ckstellung", a
     async function step(fuel, pit) {
       Object.assign(sync.cuStatus, {
         mode: 5,
-        pit: [false, pit],
-        fuel: [12, fuel],
+        pit: Array(6).fill(false).with(slot, pit),
+        fuel: Array(6).fill(12).with(slot, fuel),
       });
       tick(90);
       await new Promise((resolve) => setImmediate(resolve));
     }
     await step(4, false);
-    Object.assign(b.cars[1], {
+    Object.assign(b.cars[0], {
       sector: 2,
       at: -3900,
       times: { 1: [3900, 4000], 2: [4400, 4500] },
     });
     await step(4, false);
-    assert.deepEqual(sent.slice(-2), ["C008100000000", "approach"]);
+    assert.deepEqual(sent.slice(-2), [frame(7), "approach"]);
+    b.cars[0].at = 270 - 4799;
+    await step(4, false);
+    assert.equal(sent.at(-1), frame(7));
+    await step(4, false);
+    assert.equal(sent.at(-1), frame(4));
     await step(4, true);
-    assert.deepEqual(sent.slice(-2), ["C000100000000", "max"]);
+    assert.deepEqual(sent.slice(-2), [frame(0), "max"]);
     await step(10, true);
     assert.equal(sent.filter((s) => s === "max").length, 1);
     if (!abort) {
       await step(14, true);
-      assert.deepEqual(sent.slice(-2), ["C000100000000", "restore"]);
+      assert.deepEqual(sent.slice(-2), [frame(0), "restore"]);
       await step(14, false);
-      assert.equal(sent.at(-1), "C006000000000");
+      assert.equal(sent.at(-1), frame(6, 0));
     }
     await b.stop("Test");
     assert.equal(sent.filter((s) => s === "restore").length, 1);

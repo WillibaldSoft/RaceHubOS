@@ -12,6 +12,10 @@ Dieser Zweig enthält Änderungen am lokalen Carrera-Add-on für den Fröhlichri
 
 ## Erprobungsstand
 
-Die Boxeneinfahrt wird zeitlich geschätzt. Die Bremskraft steigt bei der Anfahrt auf 70 % und beim Tanksignal auf 100 %. Vor der Ausfahrt wird das Bremsprofil zurückgestellt. Der Halt am Tankplatz wurde mit Regler 2 einmal erfolgreich beobachtet. Andere Fahrzeuge und Strecken können abweichen.
+Nach den Lernrunden schalten virtuelle Fahrer die erste Doppelweiche in geeigneten Runden mit 60 % Wahrscheinlichkeit. Bei Tankbedarf bleibt die Weichentaste für alle Weichen gedrückt.
 
-Im Fahrbetrieb traten USB-Zeitüberschreitungen und unbestätigte Reglerfreigaben auf. Die zusätzliche Fehlerbehandlung wurde in Softwaretests geprüft. Ein längerer Praxistest steht aus.
+Am Fröhlichring gilt bei Tankbedarf ab der Zwischenzeit maximal Gas 7. Sobald 85 % der kürzesten gelernten zweiten Sektorzeit verstrichen sind, steigt die Bremskraft auf 70 %. Frühestens 4,8 Sekunden nach der Zwischenzeit und bei erreichter Anfahrt gilt maximal Gas 4. Die Position ist zeitlich geschätzt. Erst das Tanksignal löst Gas 0 und 100 % Bremse aus. Vor der Ausfahrt mit maximal Gas 6 wird die Bremskraft zurückgestellt.
+
+Im Zehn-Minuten-Lauf mit Fritz auf Regler 2 wurden 60 Runden und fünf Tankstopps gewertet. Von 6.833 USB-Abfragen ergaben drei eine Zeitüberschreitung und elf eine ungültige Antwort. Alle 14 Wiederholungen waren erfolgreich. Dieser Lauf fand vor der letzten Änderung der Anfahrt statt.
+
+Die abschließende Anfahrt mit Gas 7 und Gas 4 wurde einmal mit Fritz auf Regler 2 bis zum ersten Tankanstieg getestet. Der Fahrer bestätigte die Halteposition. Die Übertragung auf alle sechs Reglerplätze wurde in Softwaretests geprüft. Andere Fahrzeuge, Spuren und USB-Verbindungen können abweichen. Frühere Versuche zeigten auch unbestätigte Reglerfreigaben.

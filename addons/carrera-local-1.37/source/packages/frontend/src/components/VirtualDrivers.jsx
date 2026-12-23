@@ -204,7 +204,7 @@ export function DriverSettings({ standalone = false }) {
             Nach zwei Messungen je Abschnitt wird die Position zeitlich
             geschätzt. Je kleiner der Prozentwert, desto früher sinkt das Gas im
             zweiten Abschnitt. Nach der Lernphase wählen virtuelle Fahrer in
-            jeder regulären Runde mit 30 % Wahrscheinlichkeit die erste
+            jeder regulären Runde mit 60 % Wahrscheinlichkeit die erste
             Doppelweiche ohne zusätzliche Gasrücknahme. Bei Tankbedarf fordert
             die Tankautomatik alle Weichen an.
           </p>

@@ -280,9 +280,26 @@ export class SyncService {
   async pollDrivers(source, valid) {
     const bots = this.bots, run = bots.run;
     const generation = source._connectionGeneration;
+    const stats = run && (run.usbStats ??= {
+      polls: 0, timeouts: 0, invalid: 0, retries: 0, recovered: 0, errors: 0,
+    });
+    const read = async ms => {
+      if (stats) stats.polls++;
+      try {
+        const reply = await source.poll(ms, true);
+        if (!reply && stats) stats.invalid++;
+        return reply;
+      } catch (error) {
+        if (stats) {
+          if (error.code === "CU_RESPONSE_TIMEOUT") stats.timeouts++;
+          else stats.errors++;
+        }
+        throw error;
+      }
+    };
     let first, timeout;
     try {
-      first = await source.poll(200, true);
+      first = await read(200);
     } catch (error) {
       if (error.code !== "CU_RESPONSE_TIMEOUT") throw error;
       timeout = error;
@@ -301,7 +318,9 @@ export class SyncService {
     }
     this.lastStatusRetry = now;
     // One fresh read only. Never replay a throttle, timer or button command.
-    const next = await source.poll(125, true);
+    stats.retries++;
+    const next = await read(125);
+    if (valid() && next?.type === "status") stats.recovered++;
     if (valid()) bots.log?.poll(next, source);
     return next?.type === "status" ? next : undefined;
   }

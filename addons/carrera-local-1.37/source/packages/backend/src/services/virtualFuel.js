@@ -26,6 +26,8 @@ export function fuelRoute(c, status, now, { ring, penalty, occupied }) {
   c.lane = true;
   if (t.phase === "route") {
     c.zone = "Tankbedarf · alle Weichen";
+    // Keep the car aligned with the pit switch diode after the split.
+    if (c.sector === 2) c.gas = Math.min(c.gas, 7);
     if (now - t.at > 45000) return "Keine bestätigte Boxeneinfahrt";
     if (!pit) return;
     Object.assign(t, { phase: "fill", start: fuel, high: fuel, progress: now });

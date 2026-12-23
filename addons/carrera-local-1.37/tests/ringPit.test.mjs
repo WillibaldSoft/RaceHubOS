@@ -43,3 +43,15 @@ test("No split, other track, new session", () => {
     raw,
   );
 });
+test("After refueling without a finish, the next split is not another pit", () => {
+  const p = new RingPit();
+  p.timer(s, { controller: 0, sector: 2 }, 0);
+  assert(p.status(s, sample(), 4200).pit[0]);
+  assert(p.status(s, sample(true, 14), 11000).pit[0]);
+  p.status(s, sample(false, 14), 12800);
+  assert(!p.status(s, sample(true, 13), 17700).pit[0]);
+  p.timer(s, { controller: 0, sector: 2 }, 17790);
+  assert(!p.status(s, sample(true, 13), 26200).pit[0]);
+  p.status(s, sample(false, 13), 26300);
+  assert(p.status(s, sample(true, 13), 31000).pit[0]);
+});

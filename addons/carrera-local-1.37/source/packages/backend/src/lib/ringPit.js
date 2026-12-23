@@ -48,6 +48,11 @@ export class RingPit {
         !!(status.mode & 1) && Number.isInteger(c.fuel) && fuel > c.fuel;
       c.fuel = fuel;
       if (!bit) {
+        // A refuel can bypass the finish. Its split belongs to the old lap.
+        if (c.refueled || (c.confirmed && filling)) {
+          c.sector = null;
+          c.refueled = false;
+        }
         c.edge = null;
         c.confirmed = false;
         c.suppressed = false;
@@ -60,6 +65,7 @@ export class RingPit {
         c.confirmed = c.sector === 2 && !c.suppressed;
       }
       if (filling) {
+        c.refueled = true;
         c.confirmed = true;
         c.suppressed = false;
       }

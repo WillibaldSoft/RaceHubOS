@@ -108,6 +108,14 @@ test("USB-Zeitüberschreitung: nur eine Statuswiederholung, keine Gasbefehle", a
   sync.bots.guard = () => false;
   await assert.rejects(read(), timeout);
   assert.equal(calls.length, 4);
+  assert.deepEqual(sync.bots.run.usbStats, {
+    polls: 4,
+    timeouts: 3,
+    invalid: 0,
+    retries: 1,
+    recovered: 1,
+    errors: 0,
+  });
 });
 test("Abgebrochenes USB-Telegramm verschluckt die neutrale C-Antwort nicht", async () => {
   const cu = new ControlUnit({ ble: new EventEmitter() });

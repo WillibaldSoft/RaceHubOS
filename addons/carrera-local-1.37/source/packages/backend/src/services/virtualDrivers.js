@@ -329,6 +329,7 @@ export class VirtualDrivers {
       usb: this.usb,
       releasing: !!this.releasing,
       releaseFailed: !!this.releaseFailed,
+      usbStats: this.run ? this.run.usbStats : this.lastUsbStats,
       reason: this.reason,
       waiting: !!this.run?.waiting,
       roster: roster.map((d) => ({ id: d.id, name: d.name, done: d.done })),
@@ -354,7 +355,13 @@ export class VirtualDrivers {
     };
   }
   async arm(
-    { session, nonce, confirmed, insidePitTrial = false },
+    {
+      session,
+      nonce,
+      confirmed,
+      normalSwitches = false,
+      insidePitTrial = false,
+    },
     automatic = false,
   ) {
     if (
@@ -449,6 +456,7 @@ export class VirtualDrivers {
         cu,
         generation,
         owner: randomUUID(),
+        normalSwitches: normalSwitches === true,
         beat: this.clock(),
         automatic,
         waiting: true,
@@ -515,6 +523,7 @@ export class VirtualDrivers {
         cars: this.cars,
       };
     }
+    this.lastUsbStats = r.usbStats;
     this.run = null;
     this.nonce = randomUUID();
     this.reason = reason;
@@ -669,6 +678,11 @@ export class VirtualDrivers {
         c.sector === 2 &&
         c.times[2].length &&
         now - c.at >= Math.min(...c.times[2]) * 0.85;
+      // Slow only the final approach. The tank sensor still triggers the stop.
+      if (approaching && now - c.at >= 4800) {
+        c.gas = Math.min(c.gas, 4);
+        c.zone = "Boxenanfahrt · alle Weichen";
+      }
       const level = c.tank?.phase === "fill" ? 10 : approaching ? 7 : 0;
       if (level && original != null && (held ?? original) !== level)
         brakes.push([c.id, level]);
@@ -796,12 +810,12 @@ export class VirtualDrivers {
       !c.dirty &&
       c.cfg.mode !== "human" &&
       c.testLines == null &&
-      !this.log.active &&
+      (!this.log.active || r.normalSwitches) &&
       this.s.virtualTrack?.ring &&
       c.times[1].length >= 2 &&
       c.times[2].length >= 2 &&
       firstSwitchAt(c) < 2350 &&
-      this.random() < 0.3;
+      this.random() < 0.6;
     c.sector = sector;
     c.at = now;
     c.last = timestamp;
