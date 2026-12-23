@@ -203,8 +203,10 @@ export function DriverSettings({ standalone = false }) {
           <p>
             Nach zwei Messungen je Abschnitt wird die Position zeitlich
             geschätzt. Je kleiner der Prozentwert, desto früher sinkt das Gas im
-            zweiten Abschnitt. Bei Tankbedarf fordert die Tankautomatik alle
-            Weichen an.
+            zweiten Abschnitt. Nach der Lernphase wählen virtuelle Fahrer in
+            jeder regulären Runde mit 30 % Wahrscheinlichkeit die erste
+            Doppelweiche ohne zusätzliche Gasrücknahme. Bei Tankbedarf fordert
+            die Tankautomatik alle Weichen an.
           </p>
         </div>
         <p>
@@ -444,10 +446,13 @@ export function DriverSettings({ standalone = false }) {
                         )}
                         <p className="w-full text-xs">
                           Nur am Fröhlichring mit aktivem Tank- und Boxenmodus.
-                          Bei Tankbedarf alle Weichen mit höchstens Gas 8
-                          anfordern, in der Box anhalten und bis zum Tankziel
-                          tanken. Bei ausbleibendem Tankanstieg stoppt die
-                          virtuelle Steuerung. Reparaturen haben Vorrang.
+                          Bei Tankbedarf alle Weichen im Fahrtempo schalten. Die
+                          Bremse wird an der geschätzten Einfahrt auf 70 % und
+                          am Tanksensor auf 100 % gestellt. Ab bestätigter
+                          Boxeneinfahrt höchstens Gas 4, beim Tanken Gas 0 und
+                          bei der Ausfahrt höchstens Gas 6. Bei ausbleibendem
+                          Tankanstieg stoppt die virtuelle Steuerung.
+                          Reparaturen haben Vorrang.
                         </p>
                       </>
                     )}
@@ -595,7 +600,7 @@ function Panel({ session }) {
       ++seq.current;
       clearTimeout(timer.current);
       if (owner.current || pending.current)
-        request({ action: "stop", session }).catch(() => {});
+        request({ action: "stop", session, detach: true }).catch(() => {});
       owner.current = null;
       pending.current = false;
     };
@@ -637,13 +642,15 @@ function Panel({ session }) {
     >
       <b>
         Virtuelle Fahrer ·{" "}
-        {data.waiting
-          ? "Start bei Grün"
-          : data.active
-            ? "Aktiv"
-            : data.usb
-              ? "USB bereit"
-              : "USB fehlt"}
+        {data.resumePending
+          ? "Weiterfahrt bei Grün"
+          : data.waiting
+            ? "Start bei Grün"
+            : data.active
+              ? "Aktiv"
+              : data.usb
+                ? "USB bereit"
+                : "USB fehlt"}
       </b>
       {data.waiting && (
         <p>
@@ -655,7 +662,9 @@ function Panel({ session }) {
         return (
           <div key={b.id}>
             R{b.id + 1} · {b.name}
-            {data.slots[b.id].autoFuel && data.ring ? " · Bei Bedarf tanken" : ""}
+            {data.slots[b.id].autoFuel && data.ring
+              ? " · Bei Bedarf tanken"
+              : ""}
             {!c && data.race && data.slots[b.id].racePace
               ? " · Rennen bis 15/11/8"
               : ""}
@@ -682,7 +691,7 @@ function Panel({ session }) {
       {error || data.reason ? (
         <p role="status">{error || data.reason}</p>
       ) : null}
-      {data.active || busy ? (
+      {data.active || data.resumePending || busy ? (
         <button
           type="button"
           className="w-full rounded-md bg-red-700 text-white p-2"

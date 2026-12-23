@@ -83,12 +83,9 @@ export async function driversRouter(sync) {
       slot < 1 ||
       slot > 6
     )
-      return res
-        .status(400)
-        .json({
-          error:
-            "Virtuellen Fahrer, Auto, Regler und Einzelbestätigung prüfen.",
-        });
+      return res.status(400).json({
+        error: "Virtuellen Fahrer, Auto, Regler und Einzelbestätigung prüfen.",
+      });
     pairing = true;
     try {
       const driver = await prisma.driver.findFirst({
@@ -261,8 +258,18 @@ export async function driversRouter(sync) {
           drivers.heartbeat(req.body.owner);
           break;
         case "stop":
-          if (req.body.session && req.body.session !== drivers.s?.activeSessionId)
+          if (
+            req.body.session &&
+            req.body.session !== drivers.s?.activeSessionId
+          )
             throw Error("Sitzung geändert.");
+          // Pausing unmounts the panel after the backend has released the CU.
+          if (
+            req.body.detach &&
+            drivers.s?.sessionStatus === "paused" &&
+            !drivers.active
+          )
+            break;
           await drivers.stopDrive("Manuell gestoppt");
           break;
         default:

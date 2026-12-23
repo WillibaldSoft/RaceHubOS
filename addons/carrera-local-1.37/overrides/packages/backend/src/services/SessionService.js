@@ -419,11 +419,11 @@ export class SessionService extends EventEmitter {
 
     const previousStatus = this.sessionStatus;
     this.sessionStatus = "paused";
-    await this.syncService?.bots?.stop("Pause");
+    await this.syncService?.bots?.interrupt("Pause");
     if (this.sectorTimingEnabled) this.syncService?.resetSectorTiming?.();
 
     // Stop CU/Simulator
-    await this.syncService?.stopRace();
+    await this.syncService?.stopRace({ pause: true });
 
     this.emit("session:paused", { sessionId: this.activeSessionId });
     this.emitStatusChanged("paused", previousStatus);

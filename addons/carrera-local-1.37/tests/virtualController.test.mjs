@@ -155,3 +155,87 @@ test("Anlernen: Einzelbestätigung, einmal CODE, nur die Weiche von R4 und Rück
   assert.equal(sent[3], RELEASE);
   assert(!d.active);
 });
+test("Boxenbremse auf R2: Gas aus, Stufe 10 und anschließend ursprüngliche Stufe", async () => {
+  const { cu, d, sync, sent, pulse } = setup();
+  cu.serial.send = async (frame) => {
+    sent.push(frame.toString());
+    cu.handleData(Buffer.from(frame.toString()[0]));
+  };
+  await d.check();
+  const status = (pit) => {
+    sync.cuStatus = { start: 0, mode: 5, pit: [false, pit] };
+    d.status(sync.cuStatus);
+  };
+  status(false);
+  const args = { slot: 2, gas: 8, lane: true, ms: 500, pitTest: true };
+  await assert.rejects(pulse(args));
+  await cu.setBrake(1, 5);
+  await pulse(args);
+  assert.equal(cu.pitBrakes.get(1), 7);
+  status(true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(d.phase, "braking");
+  assert.equal(cu.pitBrakes.get(1), 10);
+  assert.equal(sent.at(-2), "C000100000000");
+  assert.equal(sent.at(-1)[0], "J");
+  await d.cancel();
+  assert.equal(sent.at(-2), RELEASE);
+  assert.equal(sent.at(-1), sent[1]);
+  assert.equal(cu.pitBrakes.size, 0);
+  assert.equal(d.phase, "idle");
+});
+test("Boxenanfahrt: nur mit Tanksensorüberwachung verlängern, bei CU-Stopp freigeben", async () => {
+  const { cu, d, sync, sent, pulse } = setup();
+  cu.serial.send = async (frame) => {
+    sent.push(frame.toString());
+    cu.handleData(Buffer.from(frame.toString()[0]));
+  };
+  await d.check();
+  await cu.setBrake(1, 5);
+  sync.cuStatus = { start: 0, mode: 5, pit: [false, false] };
+  d.status(sync.cuStatus);
+  const args = { slot: 2, gas: 8, lane: true, ms: 3000 };
+  await assert.rejects(pulse(args));
+  await assert.rejects(pulse({ ...args, pitTest: true, gas: 9 }));
+  await pulse({ ...args, pitTest: true });
+  d.status(sync.cuStatus);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(sent.slice(-2), ["C008100000000", "C008100000000"]);
+  sync.cuStatus.start = 1;
+  d.status(sync.cuStatus);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(sent.at(-1), RELEASE);
+  assert.equal(d.phase, "idle");
+});
+test("Sensorfahrt R2 bleibt mit aktuellem Status und Testverbindung aktiv bis zum Boxensignal", async () => {
+  const { cu, d, sync, sent, pulse } = setup();
+  cu.serial.send = async (frame) => {
+    sent.push(frame.toString());
+    cu.handleData(Buffer.from(frame.toString()[0]));
+  };
+  await d.check();
+  await cu.setBrake(1, 5);
+  sync.cuStatus = { start: 0, mode: 5, pit: [false, false] };
+  d.status(sync.cuStatus);
+  const token = d.view().token;
+  const args = { slot: 2, gas: 8, lane: true, ms: "untilPit" };
+  await assert.rejects(pulse(args));
+  await pulse({ ...args, pitTest: true });
+  let now = 0;
+  d.clock = () => now;
+  for (let i = 0; i < 42; i++) {
+    now += 100;
+    d.pitHeartbeat(token);
+    d.status(sync.cuStatus);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(d.phase, "pulse");
+  assert.equal(sent.at(-1), "C008100000000");
+  sync.cuStatus.pit[1] = true;
+  d.status(sync.cuStatus);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(d.phase, "braking");
+  assert.equal(cu.pitBrakes.get(1), 10);
+  await d.cancel();
+  assert.equal(d.phase, "idle");
+});

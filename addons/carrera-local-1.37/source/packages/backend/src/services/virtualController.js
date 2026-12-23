@@ -81,9 +81,37 @@ export class VirtualController {
     };
   }
   status(status) {
+    const gap = this.clock() - this.at;
     this.at = this.clock();
     if (this.active && (!this.free() || status.start !== 0))
       this.cancel("CU-Stopp oder Sitzungswechsel");
+    else if (this.phase === "pulse" && this.pitTest && this.approach) {
+      if (
+        gap > 300 ||
+        !(status.mode & 4) ||
+        typeof status.pit?.[this.slot - 1] !== "boolean"
+      )
+        return this.cancel("Statuslücke im Boxentest");
+      if (status.pit[this.slot - 1]) return void this.brakeAtPit();
+      const a = this.approach;
+      if (a.busy || !a.repeat) return;
+      a.busy = true;
+      const valid = () =>
+        this.approach === a &&
+        this.phase === "pulse" &&
+        this.green() &&
+        this.clock() < a.deadline &&
+        this.sync.cuStatus.pit?.[this.slot - 1] === false;
+      this.cu
+        .controllerFrame(a.frame, valid)
+        .catch(() => {
+          if (this.approach === a && this.phase === "pulse")
+            void this.cancel("Anfahrt abgebrochen");
+        })
+        .finally(() => {
+          a.busy = false;
+        });
+    }
   }
   disconnect() {
     if (!this.active) return;
@@ -91,10 +119,13 @@ export class VirtualController {
     this.end("Verbindung beendet");
   }
   end(message) {
+    clearInterval(this.watchPit);
     clearTimeout(this.timer);
     clearTimeout(this.expiry);
     this.token = null;
     this.phase = "idle";
+    this.pitTest = false;
+    this.approach = null;
     this.sent = false;
     this.log(message);
   }
@@ -191,23 +222,67 @@ export class VirtualController {
     );
     this.expiry.unref();
   }
-  async pulse({ token, slot, gas, lane, ms, confirmed }) {
+  async brakeAtPit() {
+    const id = this.slot - 1,
+      token = this.token,
+      at = this.clock();
+    this.phase = "braking";
+    clearInterval(this.watchPit);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.release(true), 800);
+    const valid = () =>
+      this.token === token && this.phase === "braking" && this.green();
+    this.log("Boxensignal R" + this.slot);
+    try {
+      await this.cu.controllerFrame(controllerFrame(this.slot, 0, true), valid);
+      if (!valid()) return;
+      this.log("Gas 0 bestätigt nach " + Math.round(this.clock() - at) + " ms");
+      await this.cu.pitBrake(id, 10, valid);
+      if (valid())
+        this.log(
+          "Bremse 10 bestätigt nach " + Math.round(this.clock() - at) + " ms",
+        );
+    } catch {
+      if (this.token === token)
+        await this.cancel("Boxenbremse nicht bestätigt");
+    }
+  }
+  async pulse({ token, slot, gas, lane, ms, confirmed, pitTest = false }) {
     const frame = controllerFrame(slot, gas, lane);
+    const untilPit = pitTest === true && ms === "untilPit";
     if (
       this.phase !== "ready" ||
       token !== this.token ||
       !this.green() ||
       confirmed !== true ||
+      (pitTest &&
+        (pitTest !== true ||
+          gas > 8 ||
+          !lane ||
+          gas < 1 ||
+          this.sync.cuStatus?.pit?.[slot - 1] !== false ||
+          !(this.sync.cuStatus.mode & 4) ||
+          !this.cu.brakeLevels?.has(slot - 1) ||
+          this.cu.pitBrakes.has(slot - 1))) ||
       frame === RELEASE ||
-      ![150, 250, 500].includes(ms)
+      (![150, 250, 500].includes(ms) &&
+        !untilPit &&
+        !(pitTest === true && ms === 3000))
     )
       throw Error("Test nicht freigegeben. Fahrstatus und Eingaben prüfen.");
     const cu = this.cu,
       id = (this.token = randomUUID()),
       queued = this.clock();
     this.slot = slot;
+    this.pitTest = pitTest;
     this.phase = "pulse";
     try {
+      if (pitTest) {
+        this.sent = true;
+        await cu.pitBrake(slot - 1, 7, () => this.token === id && this.green());
+        if (this.token !== id || !this.green()) throw Error("Test abgebrochen");
+        this.log("Einfahrt · Bremsstufe 7 bestätigt");
+      }
       await cu.controllerFrame(frame, () => {
         if (
           this.phase !== "pulse" ||
@@ -217,7 +292,32 @@ export class VirtualController {
         )
           return false;
         this.sent = true;
-        this.timer = setTimeout(() => void this.release(false), ms);
+        if (pitTest) {
+          this.approach = {
+            frame,
+            repeat: untilPit || ms === 3000,
+            owner: untilPit ? token : null,
+            deadline: this.clock() + (untilPit ? 1200 : ms),
+          };
+          this.watchPit = setInterval(() => {
+            if (untilPit && this.clock() >= this.approach.deadline)
+              return void this.cancel("Testverbindung unterbrochen");
+            if (this.phase === "pulse" && !this.green())
+              void this.cancel("Keine aktuelle CU-Antwort");
+          }, 50);
+          this.watchPit.unref();
+        }
+        if (untilPit) {
+          clearTimeout(this.expiry);
+          this.log(
+            "Regler " + slot + " · Gas " + gas + " · Weiche bis Tanksensor",
+          );
+          return true;
+        }
+        this.timer = setTimeout(() => {
+          if (pitTest) this.log("Zeitlimit · kein Boxensignal");
+          void this.release(pitTest);
+        }, ms);
         this.timer.unref();
         this.log(
           "Regler " +
@@ -239,6 +339,15 @@ export class VirtualController {
       throw e;
     }
   }
+  pitHeartbeat(token) {
+    if (
+      this.phase === "pulse" &&
+      this.approach?.owner &&
+      this.approach.owner === token &&
+      this.clock() < this.approach.deadline
+    )
+      this.approach.deadline = this.clock() + 1200;
+  }
   cancel(reason = "Diagnose beendet") {
     if (!this.active) return;
     if (this.phase === "release") {
@@ -253,6 +362,7 @@ export class VirtualController {
     return this.release(true);
   }
   release(finish) {
+    clearInterval(this.watchPit);
     clearTimeout(this.timer);
     this.finish = finish;
     this.phase = "release";
@@ -261,9 +371,23 @@ export class VirtualController {
       this.token === token && this.same() && this.phase === "release";
     this.pending = this.cu
       .controllerFrame(RELEASE, valid)
-      .then(() => {
+      .catch((error) => {
+        if (!this.pitTest || !valid()) throw error;
+        this.log("Rückgabe erneut senden");
+        return this.cu.controllerFrame(RELEASE, valid);
+      })
+      .then(async () => {
         if (!valid()) return;
         this.sent = false;
+        if (this.pitTest && this.cu.pitBrakes.has(this.slot - 1)) {
+          await this.cu.pitBrake(
+            this.slot - 1,
+            false,
+            () => valid() && this.sync.cuStatus?.start === 0,
+          );
+          this.log("Bremsprofil wiederhergestellt");
+        }
+        this.pitTest = false;
         this.log("C-Antwort · zurück am Handregler");
         if (this.finish || !this.green()) this.end("Diagnose beendet");
         else {

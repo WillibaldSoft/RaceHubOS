@@ -271,6 +271,7 @@ export class SyncService {
   }
 
   effectivePollInterval() {
+    if (this.virtualController?.pitTest) return 60;
     return this.bots?.active ? 75 : this.virtualController?.active || this.chaos?.eligible()
       ? Math.min(100, this.pollInterval)
       : this.pollInterval;
@@ -313,7 +314,7 @@ export class SyncService {
           const request = Promise.resolve().then(async () => {
             const driving = this.bots?.active;
             const reply = driving ? await this.pollDrivers(source, valid) : this.virtualController?.active
-              ? await source.poll(125)
+              ? await source.poll(this.virtualController.pitTest ? 220 : 125, !!this.virtualController.pitTest)
               : await source.poll();
             if (!driving && valid()) this.bots?.log?.poll(reply, source);
             if (!reply && valid()) this.bots?.stop("Ungültige CU-Antwort");
@@ -388,8 +389,8 @@ export class SyncService {
     }
   }
 
-  async stopRace() {
-    await this.bots?.stopDrive?.("Stopp / ESC");
+  async stopRace({ pause = false } = {}) {
+    if (!pause) await this.bots?.stopDrive?.("Stopp / ESC");
     if (!this.source) return;
     if (this.source.stopCars) {
       await this.source.stopCars();

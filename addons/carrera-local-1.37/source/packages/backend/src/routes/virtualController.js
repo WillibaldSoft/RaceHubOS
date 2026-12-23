@@ -24,6 +24,9 @@ export function virtualControllerRouter(sync) {
         case "pulse":
           await device.pulse(req.body);
           break;
+        case "pitHeartbeat":
+          device.pitHeartbeat(req.body.token);
+          break;
         case "stop":
           await device.cancel();
           break;

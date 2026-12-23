@@ -36,6 +36,8 @@ export class ControlUnit extends EventEmitter {
     this._requestTail = Promise.resolve();
     this._connectionGeneration = 0;
     this.speedLevels = new Map();
+    this.brakeLevels = new Map();
+    this.pitBrakes = new Map();
 
     for (const transport of [this.ble, this.serial]) {
       transport.on("ready", () => {
@@ -43,6 +45,8 @@ export class ControlUnit extends EventEmitter {
         this._connectionGeneration++;
         this.connected = true;
         this.speedLevels.clear();
+        this.brakeLevels.clear();
+        this.pitBrakes.clear();
         this.emit("connected");
       });
 
@@ -421,7 +425,7 @@ export class ControlUnit extends EventEmitter {
    * @param {number} value - Valeur (0-15)
    * @param {number} repeat - Nombre de répétitions (1-15)
    */
-  async setword(word, address, value, repeat = 1) {
+  async setword(word, address, value, repeat = 1, guard) {
     if (word < 0 || word > 31) {
       throw new Error("Command word out of range");
     }
@@ -445,7 +449,8 @@ export class ControlUnit extends EventEmitter {
     console.log(
       `🎮 setword: word=${word}, addr=${address}, val=${value}, repeat=${repeat}, msg=${buffer.toString("hex")}`,
     );
-    await this.request(buffer);
+    if (guard) sendGuards.set(buffer, guard);
+    await this.request(buffer, guard ? 250 : 5000);
     return { success: true };
   }
 
@@ -466,7 +471,29 @@ export class ControlUnit extends EventEmitter {
    * @param {number} value - Valeur de frein (0-15)
    */
   async setBrake(address, value) {
-    return this.setword(1, address, value, 2);
+    const result = await this.setword(1, address, value, 2);
+    this.brakeLevels.set(address, value);
+    this.pitBrakes.delete(address);
+    return result;
+  }
+
+  // Keep the profile value separate from the temporary pit override.
+  async pitBrake(id, level, valid) {
+    const original = this.brakeLevels.get(id);
+    if (level) {
+      if (![7, 10].includes(level)) throw Error("Bremsstufe ungültig");
+      if ((this.pitBrakes.get(id) ?? original) === level) return;
+      if (!Number.isInteger(original) || original < 1 || original > 10)
+        throw Error("Bremsprofil fehlt");
+      await this.setword(1, id, level, 2, () => {
+        if (!valid()) return false;
+        this.pitBrakes.set(id, level);
+        return true;
+      });
+    } else if (this.pitBrakes.has(id)) {
+      await this.setword(1, id, original, 2, valid);
+      this.pitBrakes.delete(id);
+    }
   }
 
   /**

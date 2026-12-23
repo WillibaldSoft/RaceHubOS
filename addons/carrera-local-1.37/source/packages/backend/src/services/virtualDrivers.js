@@ -108,6 +108,8 @@ export function pace(car, humans) {
 // 26. Times are estimates, reset at each sensor, never wrap at sector end.
 export function profile(car, now) {
   const v = car.cfg;
+  if (car.resync)
+    return [Math.min(v.curve, 8), "Sensorfolge unklar · konstantes Gas"];
   if (v.mode === "steady") return [v.curve, "Konstant"];
   if (!car.sector || car.times[1].length < 2 || car.times[2].length < 2)
     return [Math.min(v.k1, v.curve), "Lernfahrt"];
@@ -153,6 +155,9 @@ export function profile(car, now) {
 }
 // Shared timing keeps the speed reduction ahead of the switch command.
 const firstSwitchAt = (c) => Math.min(...c.times[1]) * 0.22;
+const firstSwitchOpen = (c, elapsed) =>
+  elapsed >= firstSwitchAt(c) &&
+  elapsed < Math.min(Math.min(...c.times[1]) * 0.54, 2350);
 // Single diagnostic lap from K1 inside: cross out at the first double,
 // return via the outer-to-inner curve switch and take the pit branch.
 export function trialButton(c, now) {
@@ -160,8 +165,7 @@ export function trialButton(c, now) {
     return false;
   const span = Math.min(...c.times[c.sector]);
   const elapsed = now - c.at;
-  if (c.sector === 1)
-    return elapsed >= firstSwitchAt(c) && elapsed < Math.min(span * 0.54, 2350);
+  if (c.sector === 1) return firstSwitchOpen(c, elapsed);
   return (
     c.sector === 2 &&
     elapsed >= span * 0.56 &&
@@ -227,6 +231,7 @@ export class VirtualDrivers {
     this.profiles = profiles;
     this.manual = defaults()[0];
     this.clock = clock;
+    this.random = Math.random;
     this.reason = "";
     this.cars = [];
     this.nonce = randomUUID();
@@ -269,13 +274,32 @@ export class VirtualDrivers {
       !this.sync.virtualController?.active
     );
   }
+  canResume() {
+    const saved = this.interrupted;
+    if (
+      !saved ||
+      saved.session !== this.s?.activeSessionId ||
+      saved.cu !== this.cu ||
+      saved.generation !== this.cu?._connectionGeneration ||
+      saved.profiles !== this.profiles
+    )
+      return false;
+    const current = this.roster();
+    return (
+      current.length === saved.cars.length &&
+      saved.cars.every((car) =>
+        current.some((d) => d.id === car.id && d.driverId === car.driverId),
+      )
+    );
+  }
   autoReady() {
     const light = this.sync.cuStatus?.start;
     return !!(
       this.allowed() &&
       this.s.sessionStatus === "active" &&
-      !this.s.sessionConfig?.startedAt &&
-      this.autoSession !== this.s.activeSessionId &&
+      ((!this.s.sessionConfig?.startedAt &&
+        this.autoSession !== this.s.activeSessionId) ||
+        (light >= 2 && this.canResume())) &&
       !this.run &&
       !this.releasing &&
       !this.saving &&
@@ -295,6 +319,7 @@ export class VirtualDrivers {
       ),
       race: this.s?.currentPhase === "race",
       autoReady: this.autoReady(),
+      resumePending: this.canResume() && !this.log.active,
       nonce: this.nonce,
       active: this.active,
       session: this.s?.activeSessionId,
@@ -412,6 +437,7 @@ export class VirtualDrivers {
       }
       this.nonce = randomUUID();
       this.reason = "";
+      this.interrupted = null;
       this.autoSession = session;
       this.log.reset("Freigabe");
       this.run = {
@@ -453,16 +479,32 @@ export class VirtualDrivers {
       this.run.beat = this.clock();
   }
   stopDrive(reason) {
+    if (this.interrupted) this.reason = reason;
     // Cancel even a pending automatic request for this grid.
     if (this.s?.activeSessionId) this.autoSession = this.s.activeSessionId;
     this.nonce = randomUUID();
     return this.stop(reason);
   }
-  stop(reason) {
+  interrupt(reason) {
+    return this.stop(reason, true);
+  }
+  stop(reason, resume = false) {
+    if (!resume) this.interrupted = null;
     this.log.reset(reason);
     if (this.checking) this.nonce = randomUUID();
     const r = this.run;
     if (!r) return;
+    if (resume && r.sent && !r.waiting && !this.log.active) {
+      this.interrupted = {
+        session: r.session,
+        cu: r.cu,
+        generation: r.generation,
+        sawLights:
+          this.s.sessionStatus === "active" && this.sync.cuStatus?.start === 1,
+        profiles: this.profiles,
+        cars: this.cars,
+      };
+    }
     this.run = null;
     this.nonce = randomUUID();
     this.reason = reason;
@@ -473,13 +515,26 @@ export class VirtualDrivers {
       this.cu === r.cu &&
       r.generation === this.cu._connectionGeneration;
     if (!same()) {
+      this.interrupted = null;
       this.reason += " · Rückgabe nicht bestätigt, CU prüfen!";
       return;
     }
     this.releasing = true;
     return r.cu
       .controllerFrame(RELEASE, same)
+      .then(async () => {
+        for (const c of this.cars) {
+          if (c.cfg.mode === "human" || !r.cu.pitBrakes?.has(c.id)) continue;
+          if (this.sync.cuStatus?.start !== 0) continue;
+          await r.cu.pitBrake(
+            c.id,
+            false,
+            () => same() && this.sync.cuStatus?.start === 0,
+          );
+        }
+      })
       .catch(() => {
+        this.interrupted = null;
         this.reason += " · Rückgabe nicht bestätigt, CU prüfen!";
       })
       .finally(() => {
@@ -491,6 +546,12 @@ export class VirtualDrivers {
     const now = this.clock(),
       gap = now - this.at;
     this.at = now;
+    if (this.interrupted && this.s?.sessionStatus === "active") {
+      if (status.start >= 1 && status.start <= 6)
+        this.interrupted.sawLights = true;
+      if (this.interrupted.sawLights && status.start === 0)
+        this.stopDrive("Startampel beendet · erneut freigeben");
+    }
     const r = this.run;
     if (!r || !this.guard()) return;
     if (!r.waiting && gap > 600) return this.stop("CU-Lücke");
@@ -502,6 +563,8 @@ export class VirtualDrivers {
     }
     if (status.start !== 0) {
       if (r.waiting && status.start >= 1 && status.start <= 7) return;
+      if (status.start === 1 && !r.waiting)
+        return this.interrupt("CU-Stopp · nächste Startampel abwarten");
       return this.stop("CU-Stopp · erneut freigeben");
     }
     if (!this.s.sessionConfig?.startedAt) {
@@ -513,6 +576,7 @@ export class VirtualDrivers {
       for (const c of this.cars) c.at = now;
     }
     const roster = this.roster();
+    const brakes = [];
     let frame = RELEASE,
       any = false;
     for (const c of this.cars) {
@@ -537,6 +601,20 @@ export class VirtualDrivers {
         c.zone = "Box / Strafe";
       }
       c.lane = !restricted && trialButton(c, now);
+      // One decision at the line. Never extend a random press toward the pit.
+      if (
+        restricted ||
+        c.tank ||
+        !this.s.virtualTrack?.ring ||
+        (c.cfg.autoFuel &&
+          (status.mode & 5) === 5 &&
+          status.fuel?.[c.id] <= c.cfg.fuelAt)
+      )
+        c.changeLane = false;
+      if (c.changeLane && firstSwitchOpen(c, now - c.at)) {
+        c.zone = "Zufälliger Spurwechsel";
+        c.lane = true;
+      }
       if (c.testLines === 4 && c.sector === 2 && c.lane) {
         c.gas = c.cfg.k1;
         c.pitAttempt = true;
@@ -558,6 +636,27 @@ export class VirtualDrivers {
           status.pit?.slice(0, 6).some((bit, i) => i !== c.id && bit),
       });
       if (fault) return this.stop("Regler " + (c.id + 1) + " · " + fault);
+      if (status.pit?.[c.id] && c.tank?.phase !== "exit")
+        c.gas = Math.min(4, c.gas);
+      const original = r.cu.brakeLevels?.get(c.id);
+      const held = r.cu.pitBrakes?.get(c.id);
+      // The pit switch has no separate USB event. Use the measured split-to-line
+      // time only for the approach. Full braking requires a real tank sensor.
+      const approaching =
+        c.tank?.phase === "route" &&
+        c.sector === 2 &&
+        c.times[2].length &&
+        now - c.at >= Math.min(...c.times[2]) * 0.85;
+      const level = c.tank?.phase === "fill" ? 10 : approaching ? 7 : 0;
+      if (level && original != null && (held ?? original) !== level)
+        brakes.push([c.id, level]);
+      if (held && !level) {
+        // Keep throttle at zero until the original brake has been acknowledged.
+        c.gas = 0;
+        c.lane = !this.sync.chaos?.cars.has(c.id);
+        c.zone = "Bremskraft zurückstellen";
+        brakes.push([c.id, 0]);
+      }
       const pos = 1 + c.id * 2;
       frame =
         frame.slice(0, pos) +
@@ -586,11 +685,28 @@ export class VirtualDrivers {
         r.sent = true;
         return true;
       })
-      .then(() => {
+      .then(async () => {
         if (commands && this.run === r) this.log.command(commands, sentAt);
+        for (const [id, level] of brakes) {
+          if (this.run !== r) return;
+          await r.cu.pitBrake(
+            id,
+            level,
+            () =>
+              this.run === r &&
+              this.guard() &&
+              this.sync.cuStatus?.start === 0 &&
+              (level !== 10 || this.sync.cuStatus.pit?.[id] === true),
+          );
+        }
       })
       .catch(() => {
-        if (this.run === r) this.stop("C-Befehl fehlgeschlagen");
+        if (this.run === r)
+          this.stop(
+            brakes.length
+              ? "Boxenbremse · CU prüfen"
+              : "C-Befehl fehlgeschlagen",
+          );
       })
       .finally(() => {
         r.busy = false;
@@ -600,7 +716,10 @@ export class VirtualDrivers {
     this.log.timer({ controller, sector, timestamp });
     const r = this.run;
     if (!r) return;
-    if (sector === 3) return this.stop("Chaos · erneut freigeben");
+    if (sector === 3) {
+      if (r.waiting && this.sync.cuStatus?.start === 1) return;
+      return this.interrupt("Chaos · nächste Startampel abwarten");
+    }
     if (
       r.waiting ||
       ![1, 2].includes(sector) ||
@@ -612,21 +731,55 @@ export class VirtualDrivers {
     if (!c || timestamp === c.last) return;
     const now = this.clock(),
       dt = timestamp - c.last;
+    // A short echo is not another crossing. Keep the original time and watchdog.
+    if (c.sector === sector && dt > 0 && dt < 250) return;
     if (c.pitAttempt && c.sector === 2 && sector === 2 && dt > 0)
       return this.stop(
         "Boxendurchfahrt ohne Zielsignal · Zwischenzeit erreicht",
       );
-    if (c.sector && (dt < 0 || c.sector === sector)) {
-      if (c.cfg.mode !== "human" && c.cfg.mode !== "steady")
-        return this.stop("Sensorfolge unklar · Regler " + (c.id + 1));
-      if (dt < 0) c.line = null;
+    const pitBypass =
+      c.pitSplit != null &&
+      c.pitSplit === c.last &&
+      c.sector === 2 &&
+      sector === 2 &&
+      dt >= 2500 &&
+      dt <= 20000 &&
+      this.s.virtualTrack?.ring &&
+      this.sync.cuStatus?.pit?.[controller] === false;
+    c.pitSplit = null;
+    const validSection =
+      c.sector && c.sector !== sector && dt >= 800 && dt <= 20000;
+    const dynamic = c.cfg.mode === "track" || c.cfg.mode === "adaptive";
+    const fallback = dynamic && c.sector && !pitBypass && !validSection;
+    if (fallback && c.testLines != null)
+      return this.stop("Sensorfolge unklar · Weichentest abgebrochen");
+    // A bad event is only a new reference point. Do not learn its times,
+    // fire a random switch or change the speed of another controller.
+    if (c.resync) c.dirty = true;
+    c.resync = !!fallback;
+    if (pitBypass || fallback) {
+      c.line = null;
+      c.paceReady = false;
+      c.dirty = true;
     }
+    if (dt < 0) c.line = null;
     if (sector === 1) c.paceReady = false;
     const learned = c.times[1].length >= 2 && c.times[2].length >= 2;
-    if (c.sector && c.sector !== sector && dt >= 800 && dt <= 20000) {
-      if (!c.dirty) add(c.times[c.sector], dt);
-    } else if (c.sector && c.cfg.mode !== "human" && c.cfg.mode !== "steady")
-      return this.stop("Abschnittszeit unplausibel");
+    if (validSection && !c.dirty) add(c.times[c.sector], dt);
+    c.changeLane =
+      sector === 1 &&
+      c.sector === 2 &&
+      dt >= 800 &&
+      dt <= 20000 &&
+      !c.dirty &&
+      c.cfg.mode !== "human" &&
+      c.testLines == null &&
+      !this.log.active &&
+      this.s.virtualTrack?.ring &&
+      c.times[1].length >= 2 &&
+      c.times[2].length >= 2 &&
+      firstSwitchAt(c) < 2350 &&
+      this.random() < 0.3;
     c.sector = sector;
     c.at = now;
     c.last = timestamp;
@@ -648,7 +801,7 @@ export class VirtualDrivers {
             this.cars.filter((h) => h.cfg.mode === "human"),
           );
       }
-      c.dirty = false;
+      c.dirty = c.resync;
       c.line = timestamp;
     }
   }

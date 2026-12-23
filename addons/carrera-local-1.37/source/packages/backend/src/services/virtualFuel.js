@@ -23,7 +23,6 @@ export function fuelRoute(c, status, now, { ring, penalty, occupied }) {
   }
   const t = c.tank;
   c.dirty = true;
-  c.gas = Math.min(8, c.gas);
   c.lane = true;
   if (t.phase === "route") {
     c.zone = "Tankbedarf · alle Weichen";
@@ -43,10 +42,12 @@ export function fuelRoute(c, status, now, { ring, penalty, occupied }) {
     if (fuel <= t.start || fuel < cfg.fuelTo) return;
     t.phase = "exit";
     t.exit = now;
+    // A filled car may leave the pit lane downstream of the finish sensor.
+    if (c.sector === 2) c.pitSplit = c.last;
   }
   if (t.phase === "exit") {
     c.lane = false;
-    c.gas = Math.min(8, cfg.curve);
+    c.gas = Math.min(6, cfg.curve);
     c.zone = "Boxenausfahrt";
     if (now - t.exit > 5000 && pit) return "Boxenausfahrt prüfen";
     if (!pit && now - t.exit >= 1200) c.tank = null;

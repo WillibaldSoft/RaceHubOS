@@ -101,6 +101,7 @@ function setup() {
     ]),
     () => now,
   );
+  b.random = () => 0.99;
   b.status(sync.cuStatus);
   return {
     b,
@@ -521,11 +522,11 @@ test("Tankfahrt: alle Weichen, 01 zum Tanken, Ausfahrt erst nach Tankanstieg", a
   }
   assert.equal(await step(4, false, 4), "C;00000000000");
   assert.equal(await step(5), "C;00000000000");
-  for (let i = 0; i < 12; i++) assert.equal(await step(4), "C810000000000");
+  for (let i = 0; i < 12; i++) assert.equal(await step(4), "C;10000000000");
   assert.equal(await step(4, true), "C010000000000");
   assert.equal(await step(9, true), "C010000000000");
-  assert.equal(await step(14, true), "C800000000000");
-  for (let i = 0; i < 12; i++) await step(14);
+  assert.equal(await step(14, true), "C600000000000");
+  for (let i = 0; i < 12; i++) assert.equal(await step(14), "C600000000000");
   assert.equal(await step(14), "C;00000000000");
   await b.stop("Test");
 });
@@ -620,4 +621,301 @@ test("Stopp sperrt die Startautomatik auch vor der Freigabe", async () => {
   assert.deepEqual(sent, []);
   sync.sessionService.activeSessionId = "next";
   assert(b.view().autoReady);
+});
+test("Zufallsweiche pro Runde, Tankroute hat Vorrang", async () => {
+  for (const roll of [0.29, 0.3]) {
+    const { b, sync, arm, tick, sent } = setup();
+    sync.sessionService.sessionDrivers.length = 1;
+    Object.assign(b.profiles.get("0"), {
+      curve: 11,
+      k1: 8,
+      straight: 15,
+      autoFuel: true,
+    });
+    Object.assign(sync.cuStatus, { fuel: [13], pit: [false], mode: 5 });
+    let draws = 0;
+    b.random = () => {
+      draws++;
+      return roll;
+    };
+    const owner = await arm();
+    async function step(ms) {
+      b.heartbeat(owner);
+      tick(ms);
+      await new Promise((r) => setImmediate(r));
+      return sent.at(-1);
+    }
+    await step(0);
+    const c = b.cars[0];
+    Object.assign(c, {
+      sector: 2,
+      last: 4000,
+      times: { 1: [4000, 4000], 2: [4000, 4000] },
+    });
+    b.timer({ controller: 0, sector: 1, timestamp: 8000 });
+    await step(400);
+    assert.equal(await step(200), "C;00000000000");
+    assert.equal(
+      await step(350),
+      roll < 0.3 ? "C;10000000000" : "C;00000000000",
+    );
+    for (let i = 0; i < 4; i++) await step(350);
+    assert.equal(c.lane, false);
+    assert.equal(draws, 1);
+    assert.equal(c.gas, profile(c, 2350)[0]);
+    b.timer({ controller: 0, sector: 2, timestamp: 12000 });
+    assert.equal(c.changeLane, false);
+    sync.cuStatus.fuel[0] = 4;
+    assert.equal(await step(100), "C;10000000000");
+    await b.stop("Test");
+  }
+});
+test("Boxendurchfahrt ohne Tanken erst bei bestätigter Einfahrt auf Gas 4 begrenzen", async () => {
+  const { b, sync, arm, tick, sent } = setup();
+  sync.sessionService.sessionDrivers.length = 1;
+  Object.assign(b.profiles.get("0"), { mode: "steady", curve: 9, k1: 8 });
+  await arm();
+  for (const pit of [false, true, false]) {
+    sync.cuStatus.pit = [pit];
+    tick(100);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(sent.at(-1), pit ? "C400000000000" : "C900000000000");
+  }
+  await b.stop("Test");
+});
+test("CU-Stopp, Chaos und Pause: nur mit neuer Ampel bei Grün weiterfahren", async () => {
+  for (const kind of ["CU", "Chaos", "Pause"]) {
+    const { b, sync, sent, arm, tick } = setup();
+    await arm();
+    tick(50);
+    await new Promise((resolve) => setImmediate(resolve));
+    const light = (n) => {
+      sync.cuStatus.start = n;
+      tick(100);
+    };
+    if (kind === "Chaos") await b.timer({ sector: 3 });
+    if (kind === "Pause") {
+      sync.sessionService.sessionStatus = "paused";
+      await b.interrupt("Pause");
+      assert(!b.autoReady());
+      sync.sessionService.sessionStatus = "active";
+    }
+    light(1);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(sent, ["C200000000020", "C000000000000"]);
+    assert(!b.autoReady());
+    light(2);
+    assert(b.autoReady());
+    await b.arm({ session: "s", nonce: b.nonce }, true);
+    for (const n of [3, 4, 5, 6, 7]) light(n);
+    assert.equal(sent.length, 2);
+    light(0);
+    assert.equal(sent.at(-1), "C200000000020");
+    await b.stop("Test");
+  }
+});
+test("Kein Wiederanlauf nach ESC, Stopp, Fahrerwechsel oder USB-Fehler", async () => {
+  for (const kind of ["ESC", "Stopp", "Wechsel", "USB", "Freigabefehler"]) {
+    const { b, sync, arm, tick } = setup();
+    await arm();
+    tick(50);
+    await new Promise((resolve) => setImmediate(resolve));
+    if (kind === "Freigabefehler")
+      sync.source.controllerFrame = async () => {
+        throw Error("USB");
+      };
+    sync.cuStatus.start = 1;
+    tick(50);
+    await new Promise((resolve) => setImmediate(resolve));
+    if (kind === "ESC") {
+      sync.cuStatus.start = 0;
+      tick(50);
+    }
+    if (kind === "Stopp") await b.stopDrive("Manuell");
+    if (kind === "Wechsel")
+      sync.sessionService.sessionDrivers[0].driverId = "neu";
+    if (kind === "USB") sync.source._connectionGeneration = 42;
+    sync.cuStatus.start = 2;
+    tick(50);
+    assert(!b.autoReady(), kind);
+  }
+});
+test("Fritz R2: nach bestätigtem Tanken ohne Zielkontakt an der Zwischenzeit synchronisieren", async () => {
+  for (const next of [1, 2]) {
+    const { b, sync, arm, tick } = setup();
+    sync.sessionService.sessionDrivers.length = 2;
+    b.profiles.clear();
+    b.profiles.set("1", {
+      ...defaults()[0],
+      mode: "track",
+      curve: 10,
+      straight: 14,
+      k1: 8,
+      autoFuel: true,
+    });
+    const owner = await arm();
+    async function step(fuel, pit, ms = 100) {
+      b.heartbeat(owner);
+      Object.assign(sync.cuStatus, {
+        fuel: [9, fuel],
+        pit: [false, pit],
+        mode: 5,
+      });
+      tick(ms);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    const timer = (sector, timestamp) =>
+      b.timer({ controller: 1, sector, timestamp });
+    await step(5, false);
+    const c = b.cars[1];
+    Object.assign(c, {
+      sector: 2,
+      last: 13943,
+      line: 10000,
+      times: { 1: [3943, 3867], 2: [4357, 4535] },
+    });
+    await step(4, false);
+    await step(4, true);
+    assert.equal(c.gas, 0);
+    await step(14, true);
+    assert.equal(c.gas, 6);
+    for (let i = 0; i < 18; i++) await step(13, false, 500);
+    assert.equal(c.tank, null);
+    timer(next, 24000);
+    assert(b.active);
+    assert.equal(c.sector, next);
+    assert.equal(c.last, 24000);
+    assert.deepEqual(c.laps, []);
+    assert.deepEqual(c.times, { 1: [3943, 3867], 2: [4357, 4535] });
+    if (next === 2) {
+      timer(1, 28400);
+      assert.equal(c.line, 28400);
+      assert.deepEqual(c.laps, []);
+      timer(2, 32400);
+      timer(1, 36800);
+      assert.deepEqual(c.laps, [8400]);
+    }
+    await b.stop("Test");
+  }
+});
+test("Kurzes Sensorecho ignorieren, bei Zeitrücksprung oder Wiederholung weiterfahren", async () => {
+  for (const time of [9000, 18000]) {
+    const { b, arm, tick } = setup();
+    await arm();
+    tick(50);
+    const timer = (timestamp) =>
+      b.timer({ controller: 0, sector: 2, timestamp });
+    timer(10000);
+    tick(100);
+    timer(10100);
+    assert.equal(b.cars[0].last, 10000);
+    assert.equal(b.cars[0].at, 50);
+    assert(b.active);
+    await timer(time);
+    assert(b.active && b.cars[0].resync);
+    assert.equal(profile(b.cars[0], 200)[0], 2);
+    await b.stop("Test");
+  }
+});
+test("Fritz fährt bei wiederholten Sensorlücken mit Gas 8 bis zum nächsten gültigen Abschnitt", async () => {
+  for (const next of [1, 2]) {
+    const { b, sync, arm, tick } = setup();
+    sync.sessionService.sessionDrivers.length = 1;
+    Object.assign(b.profiles.get("0"), { curve: 10, straight: 14, k1: 8 });
+    const owner = await arm();
+    tick(50);
+    const c = b.cars[0];
+    Object.assign(c, {
+      sector: 2,
+      last: 10000,
+      line: 6057,
+      laps: [8322, 8402, 8300],
+      times: { 1: [3943, 3867], 2: [4357, 4535] },
+    });
+    async function advance() {
+      for (let i = 0; i < 20; i++) {
+        b.heartbeat(owner);
+        tick(415);
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    }
+    await advance();
+    b.timer({ controller: 0, sector: 2, timestamp: 18300 });
+    assert(b.active && c.resync);
+    assert.equal(profile(c, c.at + 1200)[0], 8);
+    assert.equal(c.changeLane, false);
+    if (next === 2) await advance();
+    await b.timer({
+      controller: 0,
+      sector: next,
+      timestamp: next === 1 ? 22700 : 26600,
+    });
+    assert(b.active);
+    assert.equal(c.resync, next === 2);
+    if (next === 2) {
+      await advance();
+      assert.equal(c.gas, 8);
+      assert.equal(c.lane, false);
+      b.timer({ controller: 0, sector: 1, timestamp: 34900 });
+    }
+    assert.deepEqual(c.laps, [8322, 8402, 8300]);
+    assert.deepEqual(c.times[2], [4357, 4535]);
+    assert(!c.resync);
+    await b.stop("Test");
+  }
+});
+test("Tankstopp Fritz: Gas 0 vor Bremse 10, keine Ausfahrt vor Rückstellung", async () => {
+  for (const abort of [true, false]) {
+    const { b, sync, arm, tick, sent } = setup();
+    sync.sessionService.sessionDrivers.length = 2;
+    b.profiles.clear();
+    b.profiles.set("1", {
+      ...defaults()[0],
+      mode: "track",
+      curve: 10,
+      straight: 14,
+      k1: 8,
+      autoFuel: true,
+    });
+    const cu = sync.source;
+    cu.brakeLevels = new Map([[1, 5]]);
+    cu.pitBrakes = new Map();
+    cu.pitBrake = async (id, on, guard) => {
+      assert(guard());
+      assert.equal(id, 1);
+      sent.push(on === 7 ? "approach" : on ? "max" : "restore");
+      if (on) cu.pitBrakes.set(id, on);
+      else cu.pitBrakes.delete(id);
+    };
+    await arm();
+    async function step(fuel, pit) {
+      Object.assign(sync.cuStatus, {
+        mode: 5,
+        pit: [false, pit],
+        fuel: [12, fuel],
+      });
+      tick(90);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    await step(4, false);
+    Object.assign(b.cars[1], {
+      sector: 2,
+      at: -3900,
+      times: { 1: [3900, 4000], 2: [4400, 4500] },
+    });
+    await step(4, false);
+    assert.deepEqual(sent.slice(-2), ["C008100000000", "approach"]);
+    await step(4, true);
+    assert.deepEqual(sent.slice(-2), ["C000100000000", "max"]);
+    await step(10, true);
+    assert.equal(sent.filter((s) => s === "max").length, 1);
+    if (!abort) {
+      await step(14, true);
+      assert.deepEqual(sent.slice(-2), ["C000100000000", "restore"]);
+      await step(14, false);
+      assert.equal(sent.at(-1), "C006000000000");
+    }
+    await b.stop("Test");
+    assert.equal(sent.filter((s) => s === "restore").length, 1);
+  }
 });
