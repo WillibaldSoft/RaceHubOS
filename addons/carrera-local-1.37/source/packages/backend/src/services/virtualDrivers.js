@@ -269,6 +269,24 @@ export class VirtualDrivers {
       !this.sync.virtualController?.active
     );
   }
+  autoReady() {
+    const light = this.sync.cuStatus?.start;
+    return !!(
+      this.allowed() &&
+      this.s.sessionStatus === "active" &&
+      !this.s.sessionConfig?.startedAt &&
+      this.autoSession !== this.s.activeSessionId &&
+      !this.run &&
+      !this.releasing &&
+      !this.saving &&
+      !this.log.active &&
+      light >= 1 &&
+      light <= 6 &&
+      this.at != null &&
+      this.clock() - this.at < 600 &&
+      this.roster().some((c) => !c.done && c.cfg.mode !== "human")
+    );
+  }
   view() {
     const roster = this.roster();
     return {
@@ -276,6 +294,7 @@ export class VirtualDrivers {
         (manual, i) => roster.find((d) => d.id === i)?.cfg ?? manual,
       ),
       race: this.s?.currentPhase === "race",
+      autoReady: this.autoReady(),
       nonce: this.nonce,
       active: this.active,
       session: this.s?.activeSessionId,
@@ -306,7 +325,10 @@ export class VirtualDrivers {
         })),
     };
   }
-  async arm({ session, nonce, confirmed, insidePitTrial = false }) {
+  async arm(
+    { session, nonce, confirmed, insidePitTrial = false },
+    automatic = false,
+  ) {
     if (
       this.run ||
       this.releasing ||
@@ -315,7 +337,7 @@ export class VirtualDrivers {
       !this.allowed() ||
       session !== this.s.activeSessionId ||
       nonce !== this.nonce ||
-      confirmed !== true
+      (automatic ? insidePitTrial || !this.autoReady() : confirmed !== true)
     )
       throw Error("Freie USB-CU und aktive Sitzung erforderlich.");
     const roster = this.roster(),
@@ -365,7 +387,8 @@ export class VirtualDrivers {
         this.cu !== cu ||
         cu._connectionGeneration !== generation ||
         session !== this.s.activeSessionId ||
-        nonce !== this.nonce
+        nonce !== this.nonce ||
+        (automatic && !this.autoReady())
       )
         throw Error("Sitzung oder CU geändert.");
       const start = this.sync.cuStatus?.start;
@@ -389,6 +412,7 @@ export class VirtualDrivers {
       }
       this.nonce = randomUUID();
       this.reason = "";
+      this.autoSession = session;
       this.log.reset("Freigabe");
       this.run = {
         session,
@@ -396,6 +420,7 @@ export class VirtualDrivers {
         generation,
         owner: randomUUID(),
         beat: this.clock(),
+        automatic,
         waiting: true,
         created: this.clock(),
       };
@@ -426,6 +451,12 @@ export class VirtualDrivers {
   heartbeat(owner) {
     if (this.run && owner === this.run.owner && this.guard())
       this.run.beat = this.clock();
+  }
+  stopDrive(reason) {
+    // Cancel even a pending automatic request for this grid.
+    if (this.s?.activeSessionId) this.autoSession = this.s.activeSessionId;
+    this.nonce = randomUUID();
+    return this.stop(reason);
   }
   stop(reason) {
     this.log.reset(reason);
@@ -463,6 +494,12 @@ export class VirtualDrivers {
     const r = this.run;
     if (!r || !this.guard()) return;
     if (!r.waiting && gap > 600) return this.stop("CU-Lücke");
+    if (r.automatic && r.waiting) {
+      if (status.start === 1) r.created = now;
+      if (status.start === 7) r.green = true;
+      if (status.start === 0 && !r.green)
+        return this.stop("Startampel abgebrochen");
+    }
     if (status.start !== 0) {
       if (r.waiting && status.start >= 1 && status.start <= 7) return;
       return this.stop("CU-Stopp · erneut freigeben");

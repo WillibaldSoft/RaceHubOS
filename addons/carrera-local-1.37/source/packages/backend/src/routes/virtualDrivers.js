@@ -251,6 +251,9 @@ export async function driversRouter(sync) {
     try {
       let owner;
       switch (req.body.action) {
+        case "auto":
+          owner = await drivers.arm(req.body, true);
+          break;
         case "arm":
           owner = await drivers.arm(req.body);
           break;
@@ -258,7 +261,9 @@ export async function driversRouter(sync) {
           drivers.heartbeat(req.body.owner);
           break;
         case "stop":
-          await drivers.stop("Manuell freigegeben");
+          if (req.body.session && req.body.session !== drivers.s?.activeSessionId)
+            throw Error("Sitzung geändert.");
+          await drivers.stopDrive("Manuell gestoppt");
           break;
         default:
           return res.sendStatus(400);

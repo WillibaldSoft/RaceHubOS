@@ -64,3 +64,16 @@ test("Keine Wiederholung bei abgelaufener Freigabe", async () => {
   assert.equal(await poll(), undefined);
   assert.equal(sent.length, 1);
 });
+test("Stopp und ESC geben virtuelle Regler vor dem CU-Befehl zurück", async () => {
+  const sync = new SyncService(null), events = [];
+  sync.bots = { stopDrive: async () => { await Promise.resolve(); events.push("release"); } };
+  sync.source = {
+    stopCars: () => events.push("stop"),
+    pressEsc: () => events.push("esc"),
+    pressButton: (id) => events.push(id),
+  };
+  await sync.stopRace();
+  await sync.pressButton(1);
+  await sync.pressButton(2);
+  assert.deepEqual(events, ["release", "stop", "esc", "release", 1, 2]);
+});

@@ -143,7 +143,8 @@ export function DriverSettings({ standalone = false }) {
           Das Profil folgt dem Fahrer. In der Startaufstellung Fahrer und Auto
           einem beliebigen freien Regler von 1 bis 6 zuordnen. Echte Fahrer
           behalten ihren Handregler. Für virtuelle Fahrer den jeweiligen
-          Handregler ausschalten und die Fahrt pro Sitzung freigeben.
+          Handregler ausschalten. Zugeordnete virtuelle Fahrer starten bei Grün
+          automatisch.
         </p>
         {standalone && (
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -179,7 +180,7 @@ export function DriverSettings({ standalone = false }) {
                   </span>
                   <span className="text-muted-foreground">
                     {p.config.autoFuel
-                      ? "Tanken ab " +
+                      ? "Bei Bedarf tanken · " +
                         p.config.fuelAt +
                         " → " +
                         p.config.fuelTo +
@@ -431,7 +432,7 @@ export function DriverSettings({ standalone = false }) {
                         checked={!!v.autoFuel}
                         onChange={(e) => change("autoFuel", e.target.checked)}
                       />
-                      Tankautomatik
+                      Bei Bedarf tanken
                     </label>
                     {v.autoFuel && (
                       <>
@@ -528,10 +529,11 @@ function Panel({ session }) {
     [error, fail] = useState(""),
     [busy, lock] = useState(false);
   const owner = useRef(null),
+    attempted = useRef(null),
     seq = useRef(0),
     timer = useRef(),
     pending = useRef(false);
-  async function update(action) {
+  async function update(action, snapshot = data) {
     clearTimeout(timer.current);
     const n = ++seq.current;
     if (action) {
@@ -539,13 +541,13 @@ function Panel({ session }) {
       check(false);
       fail("");
     }
-    if (action === "arm") pending.current = true;
+    if (action === "arm" || action === "auto") pending.current = true;
     if (action === "stop") owner.current = null;
     let delay = 1500;
     try {
       const d = await request(
         action
-          ? { action, session, confirmed: ok, nonce: data?.nonce }
+          ? { action, session, confirmed: ok, nonce: snapshot?.nonce }
           : owner.current
             ? { action: "beat", owner: owner.current }
             : null,
@@ -554,13 +556,27 @@ function Panel({ session }) {
       if (d.owner) owner.current = d.owner;
       if (!d.active) owner.current = null;
       set(d);
+      if (
+        !action &&
+        !document.hidden &&
+        d.session === session &&
+        d.autoReady &&
+        attempted.current !== d.nonce
+      ) {
+        attempted.current = d.nonce;
+        return update("auto", d);
+      }
       delay = owner.current
         ? 500
-        : d.session !== session ||
-            !d.roster.length ||
-            d.slots.some((v) => v.mode !== "human")
-          ? 2000
-          : 0;
+        : d.session === session &&
+            !d.active &&
+            d.roster.some((c) => d.slots[c.id].mode !== "human")
+          ? 500
+          : d.session !== session ||
+              !d.roster.length ||
+              d.slots.some((v) => v.mode !== "human")
+            ? 2000
+            : 0;
     } catch (e) {
       if (n === seq.current) {
         fail(e.message);
@@ -579,13 +595,18 @@ function Panel({ session }) {
       ++seq.current;
       clearTimeout(timer.current);
       if (owner.current || pending.current)
-        request({ action: "stop" }).catch(() => {});
+        request({ action: "stop", session }).catch(() => {});
       owner.current = null;
       pending.current = false;
     };
     const refresh = () => {
-      if (!owner.current && !pending.current) update();
+      if (!document.hidden && !owner.current && !pending.current) update();
     };
+    const escape = (event) => {
+      if (event.key === "Escape" && !event.repeat && !document.hidden)
+        update("stop");
+    };
+    window.addEventListener("keydown", escape, true);
     const visible = () => {
       if (document.hidden) {
         dispose();
@@ -598,6 +619,7 @@ function Panel({ session }) {
     window.addEventListener("pagehide", dispose);
     return () => {
       dispose();
+      window.removeEventListener("keydown", escape, true);
       window.removeEventListener("driver-settings", refresh);
       document.removeEventListener("visibilitychange", visible);
       window.removeEventListener("pagehide", dispose);
@@ -616,19 +638,24 @@ function Panel({ session }) {
       <b>
         Virtuelle Fahrer ·{" "}
         {data.waiting
-          ? "Start erwartet"
+          ? "Start bei Grün"
           : data.active
             ? "Aktiv"
             : data.usb
               ? "USB bereit"
               : "USB fehlt"}
       </b>
+      {data.waiting && (
+        <p>
+          Zugehörige Handregler ausschalten. Strecke vor dem Start freihalten.
+        </p>
+      )}
       {bots.map((b) => {
         const c = data.active && data.cars.find((v) => v.id === b.id);
         return (
           <div key={b.id}>
             R{b.id + 1} · {b.name}
-            {data.slots[b.id].autoFuel && data.ring ? " · Tankautomatik" : ""}
+            {data.slots[b.id].autoFuel && data.ring ? " · Bei Bedarf tanken" : ""}
             {!c && data.race && data.slots[b.id].racePace
               ? " · Rennen bis 15/11/8"
               : ""}
@@ -661,7 +688,7 @@ function Panel({ session }) {
           className="w-full rounded-md bg-red-700 text-white p-2"
           onClick={() => update("stop")}
         >
-          Virtuelle Fahrer stoppen
+          Virtuelle Fahrer stoppen (Esc)
         </button>
       ) : (
         <>

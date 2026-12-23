@@ -389,6 +389,7 @@ export class SyncService {
   }
 
   async stopRace() {
+    await this.bots?.stopDrive?.("Stopp / ESC");
     if (!this.source) return;
     if (this.source.stopCars) {
       await this.source.stopCars();
@@ -401,6 +402,7 @@ export class SyncService {
   }
 
   async pressButton(button) {
+    if (button === 1) await this.bots?.stopDrive?.("ESC");
     if (this.source?.pressButton) {
       await this.source.pressButton(button);
     }

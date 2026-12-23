@@ -561,3 +561,63 @@ test("Kein Weichenkommando bei Reparatur, belegter Box oder fremder Strecke, Sto
   slots[0].fuelTo = 10;
   assert.throws(() => validate(slots));
 });
+test("Zuordnung startet Dom nur bei Grün und lässt Regler 1 frei", async () => {
+  const { b, sync, sent, tick } = setup();
+  const s = sync.sessionService;
+  s.sessionConfig.startedAt = null;
+  b.profiles.clear();
+  b.profiles.set("1", {
+    ...defaults()[0],
+    mode: "adaptive",
+    curve: 8,
+    straight: 8,
+    k1: 8,
+  });
+  const auto = () => b.arm({ session: "s", nonce: b.nonce }, true);
+  await assert.rejects(auto);
+  sync.cuStatus.start = 1;
+  tick(50);
+  assert.equal(b.view().autoReady, true);
+  await auto();
+  for (const light of [1, 2, 3, 4, 5, 6, 7]) {
+    sync.cuStatus.start = light;
+    tick(50);
+  }
+  assert.deepEqual(sent, []);
+  s.sessionConfig.startedAt = 1;
+  sync.cuStatus.start = 0;
+  tick(50);
+  assert.equal(sent[0], "C008000000000");
+  await b.stop("Stopp");
+  s.sessionConfig.startedAt = null;
+  sync.cuStatus.start = 1;
+  tick(50);
+  await assert.rejects(auto);
+});
+test("Kein automatischer Einstieg in laufende Fahrt oder nach ESC", async () => {
+  const { b, sync, sent, tick } = setup();
+  sync.cuStatus.start = 1;
+  tick(50);
+  const auto = () => b.arm({ session: "s", nonce: b.nonce }, true);
+  await assert.rejects(auto);
+  sync.sessionService.sessionConfig.startedAt = null;
+  await auto();
+  sync.cuStatus.start = 0;
+  tick(50);
+  assert.equal(b.active, false);
+  assert.deepEqual(sent, []);
+});
+test("Stopp sperrt die Startautomatik auch vor der Freigabe", async () => {
+  const { b, sync, tick, sent } = setup();
+  sync.sessionService.sessionConfig.startedAt = null;
+  sync.cuStatus.start = 1;
+  tick(50);
+  assert(b.view().autoReady);
+  const nonce = b.nonce;
+  await b.stopDrive("ESC");
+  assert(!b.view().autoReady);
+  await assert.rejects(b.arm({ session: "s", nonce }, true));
+  assert.deepEqual(sent, []);
+  sync.sessionService.activeSessionId = "next";
+  assert(b.view().autoReady);
+});
