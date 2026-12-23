@@ -257,7 +257,14 @@ export class ControlUnit extends EventEmitter {
         };
         this.waitingForResponse = waiter;
         timer = setTimeout(
-          () => finish(new Error("Request timeout")),
+          () => {
+            if (this.waitingForResponse !== waiter) return;
+            if (generation === this._connectionGeneration && this.transport === this.serial)
+              this.serial.discardPartialFrame?.();
+            const error = new Error("Request timeout");
+            error.code = "CU_RESPONSE_TIMEOUT";
+            finish(error);
+          },
           remaining,
         );
         Promise.resolve()

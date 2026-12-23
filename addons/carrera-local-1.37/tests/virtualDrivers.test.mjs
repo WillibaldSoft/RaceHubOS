@@ -919,3 +919,29 @@ test("Tankstopp Fritz: Gas 0 vor Bremse 10, keine Ausfahrt vor Rückstellung", a
     assert.equal(sent.filter((s) => s === "restore").length, 1);
   }
 });
+test("Nur neutrale Rückgabe wiederholen und bei Doppelfehler sperren", async () => {
+  for (const mode of ["success", "failed", "disconnect"]) {
+    const { b, sync, arm, tick } = setup();
+    await arm();
+    tick(50);
+    await new Promise((resolve) => setImmediate(resolve));
+    const frames = [];
+    sync.source.controllerFrame = async (frame, guard) => {
+      assert(guard());
+      frames.push(frame);
+      if (mode === "disconnect") sync.source._connectionGeneration = 1;
+      if (frames.length === 1 || mode !== "success") throw Error("Timeout");
+    };
+    const pending = b.stop("USB-Zeitüberschreitung");
+    assert(b.view().releasing);
+    await pending;
+    assert.deepEqual(
+      frames,
+      Array(mode === "disconnect" ? 1 : 2).fill("C000000000000"),
+    );
+    assert.equal(b.view().releaseFailed, mode !== "success");
+    assert(!b.view().releasing);
+    assert(!b.active);
+    if (mode !== "success") await assert.rejects(arm);
+  }
+});

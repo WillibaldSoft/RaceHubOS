@@ -279,13 +279,26 @@ export class SyncService {
 
   async pollDrivers(source, valid) {
     const bots = this.bots, run = bots.run;
-    const first = await source.poll(200, true);
+    const generation = source._connectionGeneration;
+    let first, timeout;
+    try {
+      first = await source.poll(200, true);
+    } catch (error) {
+      if (error.code !== "CU_RESPONSE_TIMEOUT") throw error;
+      timeout = error;
+    }
     if (!valid()) return first;
-    bots.log?.poll(first, source);
-    if (first || !source.retryableStatus || !run || bots.run !== run ||
-        !bots.usb || !bots.guard()) return first;
+    if (!timeout) bots.log?.poll(first, source);
+    if (first || (!timeout && !source.retryableStatus) || !run || bots.run !== run ||
+        source._connectionGeneration !== generation || !bots.usb || !bots.guard()) {
+      if (timeout) throw timeout;
+      return first;
+    }
     const now = performance.now();
-    if (now - (this.lastStatusRetry ?? -Infinity) < 1000) return;
+    if (now - (this.lastStatusRetry ?? -Infinity) < 1000) {
+      if (timeout) throw timeout;
+      return;
+    }
     this.lastStatusRetry = now;
     // One fresh read only. Never replay a throttle, timer or button command.
     const next = await source.poll(125, true);
@@ -333,7 +346,7 @@ export class SyncService {
           }
         }
       } catch (error) {
-        if(valid())this.bots?.stop("USB-Abfrage fehlgeschlagen");
+        if(valid())await this.bots?.stop(error.code === "CU_RESPONSE_TIMEOUT" ? "USB-Zeitüberschreitung" : "USB-Abfrage fehlgeschlagen");
         if (valid())
           this.virtualController?.cancel(
             "USB-Abfrage fehlgeschlagen · " + error.message,

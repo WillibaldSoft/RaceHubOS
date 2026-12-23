@@ -642,15 +642,19 @@ function Panel({ session }) {
     >
       <b>
         Virtuelle Fahrer ·{" "}
-        {data.resumePending
-          ? "Weiterfahrt bei Grün"
-          : data.waiting
-            ? "Start bei Grün"
-            : data.active
-              ? "Aktiv"
-              : data.usb
-                ? "USB bereit"
-                : "USB fehlt"}
+        {data.releaseFailed
+          ? "CU prüfen"
+          : data.releasing
+            ? "Regler werden freigegeben"
+            : data.resumePending
+              ? "Weiterfahrt bei Grün"
+              : data.waiting
+                ? "Start bei Grün"
+                : data.active
+                  ? "Aktiv"
+                  : data.usb
+                    ? "USB bereit"
+                    : "USB fehlt"}
       </b>
       {data.waiting && (
         <p>
@@ -691,7 +695,12 @@ function Panel({ session }) {
       {error || data.reason ? (
         <p role="status">{error || data.reason}</p>
       ) : null}
-      {data.active || data.resumePending || busy ? (
+      {data.releaseFailed ? (
+        <p role="alert">
+          An der CU stoppen. Handregler ausschalten und USB-Verbindung prüfen.
+          Vor der nächsten Fahrt die Sitzung beenden.
+        </p>
+      ) : data.releasing ? null : data.active || data.resumePending || busy ? (
         <button
           type="button"
           className="w-full rounded-md bg-red-700 text-white p-2"

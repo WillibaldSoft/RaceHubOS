@@ -302,6 +302,7 @@ export class VirtualDrivers {
         (light >= 2 && this.canResume())) &&
       !this.run &&
       !this.releasing &&
+      !this.releaseFailed &&
       !this.saving &&
       !this.log.active &&
       light >= 1 &&
@@ -326,6 +327,8 @@ export class VirtualDrivers {
       track: this.s?.virtualTrack?.name,
       ring: !!this.s?.virtualTrack?.ring,
       usb: this.usb,
+      releasing: !!this.releasing,
+      releaseFailed: !!this.releaseFailed,
       reason: this.reason,
       waiting: !!this.run?.waiting,
       roster: roster.map((d) => ({ id: d.id, name: d.name, done: d.done })),
@@ -357,6 +360,7 @@ export class VirtualDrivers {
     if (
       this.run ||
       this.releasing ||
+      this.releaseFailed ||
       this.checking ||
       this.saving ||
       !this.allowed() ||
@@ -493,7 +497,13 @@ export class VirtualDrivers {
     this.log.reset(reason);
     if (this.checking) this.nonce = randomUUID();
     const r = this.run;
-    if (!r) return;
+    if (!r) {
+      if (reason === "Sitzungswechsel") {
+        this.releaseFailed = false;
+        this.reason = "";
+      }
+      return;
+    }
     if (resume && r.sent && !r.waiting && !this.log.active) {
       this.interrupted = {
         session: r.session,
@@ -516,13 +526,22 @@ export class VirtualDrivers {
       r.generation === this.cu._connectionGeneration;
     if (!same()) {
       this.interrupted = null;
+      this.releaseFailed = true;
       this.reason += " · Rückgabe nicht bestätigt, CU prüfen!";
       return;
     }
     this.releasing = true;
+    let released = false;
     return r.cu
       .controllerFrame(RELEASE, same)
+      .catch((error) => {
+        if (!same()) throw error;
+        // Only the all-neutral frame is safe to resend.
+        return r.cu.controllerFrame(RELEASE, same);
+      })
       .then(async () => {
+        released = true;
+        if (!same()) return;
         for (const c of this.cars) {
           if (c.cfg.mode === "human" || !r.cu.pitBrakes?.has(c.id)) continue;
           if (this.sync.cuStatus?.start !== 0) continue;
@@ -535,7 +554,10 @@ export class VirtualDrivers {
       })
       .catch(() => {
         this.interrupted = null;
-        this.reason += " · Rückgabe nicht bestätigt, CU prüfen!";
+        this.releaseFailed = true;
+        this.reason += released
+          ? " · Bremsprofil nicht bestätigt, CU prüfen!"
+          : " · Rückgabe nicht bestätigt, CU prüfen!";
       })
       .finally(() => {
         this.releasing = false;
