@@ -1,3 +1,5 @@
+import {DriverSettings} from "@addon/source/packages/frontend/src/components/VirtualDrivers.jsx";
+import VirtualController from "@addon/source/packages/frontend/src/components/VirtualController.jsx";
 import { ChaosSettings } from "@addon/source/packages/frontend/src/components/ChaosPenalty.jsx";
 import ChaosDiagnosis from "@addon/source/packages/frontend/src/components/ChaosDiagnosis.jsx";
 import { ChevronDown } from "lucide-react";
@@ -103,6 +105,8 @@ export default function Settings() {
           <ConnectionPanel />
           <ChaosSettings />
           <ChaosDiagnosis />
+          <DriverSettings />
+          <VirtualController />
           <ReferenceDriverSettings />
           <ApplicationPanel />
         </div>

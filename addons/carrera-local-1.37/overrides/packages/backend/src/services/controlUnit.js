@@ -1,4 +1,4 @@
-const stopGuards = new WeakMap();
+const sendGuards = new WeakMap();
 import EventEmitter from "events";
 import { BLEService } from "./ble.js";
 import { SerialService } from "@addon/source/packages/backend/src/services/serial.js";
@@ -134,6 +134,7 @@ export class ControlUnit extends EventEmitter {
    * @param {Buffer} data - Message reçu
    */
   processMessage(data) {
+    this.lastParseError = null;
     try {
       // Timer event (voiture passe sur la ligne)
       if (data[0] === 0x3f) {
@@ -152,6 +153,7 @@ export class ControlUnit extends EventEmitter {
         }
       }
     } catch (error) {
+      this.lastParseError = error.message;
       this.emit("error", error);
     }
   }
@@ -226,7 +228,7 @@ export class ControlUnit extends EventEmitter {
    */
   request(buffer, timeout = 5000) {
     // Firmware wrappers reserve the third argument for their lease.
-    const beforeSend = stopGuards.get(buffer);
+    const beforeSend = sendGuards.get(buffer);
     const generation = this._connectionGeneration,
       queuedAt = Date.now();
     const operation = this._requestTail.then(() => {
@@ -275,8 +277,25 @@ export class ControlUnit extends EventEmitter {
    * Polling pour récupérer les événements en attente
    * @returns {Promise<Object>} Status ou Timer
    */
-  async poll() {
-    const response = await this.request(Buffer.from("?"));
+  async poll(timeout = 5000, strictStatus = false) {
+    const response = await this.request(Buffer.from("?"), timeout);
+    this.lastPollHex = response.toString("hex");
+    this.retryableStatus = false;
+    // During virtual driving validate the complete USB status frame before
+    // publishing it. Never try the shorter checksum on a long frame.
+    if (strictStatus && this.transport === this.serial && response[1] === 0x3a) {
+      if (![16,18].includes(response.length)) {
+        this.lastParseError = "Ungültige USB-Statuslänge";
+        return;
+      }
+      try {
+        protocol.unpack(response.length === 18 ? "2x8YYYBYxxC" : "2x8YYYBYC",response);
+      } catch (error) {
+        this.lastParseError = error.message;
+        this.retryableStatus = error.message.startsWith("Checksum error:");
+        return;
+      }
+    }
     return this.processMessage(response);
   }
 
@@ -336,6 +355,22 @@ export class ControlUnit extends EventEmitter {
    * Simuler l'appui sur un bouton du Control Unit
    * @param {number} buttonId - ID du bouton
    */
+  async controllerFrame(frame, guard) {
+    if (!/^C[0-?][01](?:[0-?][01]){5}$/.test(frame))
+      throw Error("Ungültige Reglertabelle");
+    const buffer = Buffer.from(frame, "ascii");
+    sendGuards.set(buffer, () => this.transport === this.serial && guard());
+    const reply = await this.request(buffer, 350);
+    if (reply.length !== 1 || reply[0] !== 67)
+      throw Error("Unerwartete Antwort auf C-Befehl");
+  }
+
+  async codeForPairing(canSend) {
+    const buffer = protocol.pack("cYC", Buffer.from("T"), ControlUnit.CODE_BUTTON_ID);
+    sendGuards.set(buffer, () => this.transport === this.serial && canSend());
+    await this.request(buffer, 450);
+  }
+
   async chaosStop(canSend) {
     const buffer = protocol.pack(
       "cYC",
@@ -343,7 +378,7 @@ export class ControlUnit extends EventEmitter {
       ControlUnit.START_ENTER_BUTTON_ID,
     );
     const sequence = this.buttonSequence || 0;
-    stopGuards.set(buffer, () => {
+    sendGuards.set(buffer, () => {
       if ((this.buttonSequence || 0) !== sequence || !canSend()) return false;
       this.chaosPressedAt = performance.now();
       return true;

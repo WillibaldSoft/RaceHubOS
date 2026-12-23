@@ -1,3 +1,4 @@
+import {fitsRing} from "@addon/source/packages/backend/src/services/virtualDrivers.js";
 import { lapHistoryOf } from "../lib/sessions/liveState.js";
 import { resetStoredSession } from "../lib/sessions/storage.js";
 import { PEOPLE_INCLUDE } from "../lib/divisions.js";
@@ -165,6 +166,7 @@ export class SessionService extends EventEmitter {
 
     // 2. Recalculate positions (pass controller who just completed a lap)
     this.recalculatePositions(controller);
+    this.syncService?.bots?.raceCrossing?.(driver);
 
     // 3. Save to DB
     if (this.sectorTimingEnabled) {
@@ -244,6 +246,8 @@ export class SessionService extends EventEmitter {
     }
 
     this.syncService?.chaos?.reset();
+    if(this.activeSessionId!==session.id)await this.syncService?.bots?.stop("Sitzungswechsel");
+    this.virtualTrack={name:session.track?.name,ring:fitsRing(session.track?.layout)};
     this.activeSessionId = session.id;
     this.activeTrackId = session.trackId;
     // A lap's phase is its session's type; the ladder this replaces spelled out
@@ -415,6 +419,7 @@ export class SessionService extends EventEmitter {
 
     const previousStatus = this.sessionStatus;
     this.sessionStatus = "paused";
+    await this.syncService?.bots?.stop("Pause");
     if (this.sectorTimingEnabled) this.syncService?.resetSectorTiming?.();
 
     // Stop CU/Simulator
@@ -918,6 +923,7 @@ export class SessionService extends EventEmitter {
     if (this.sessionStatus === SessionStatus.FINISHED || this._finishing)
       return;
     this._finishing = true;
+    await this.syncService?.bots?.stop("Sitzungsende");
 
     if (this.gracePeriodTimer) {
       clearTimeout(this.gracePeriodTimer);

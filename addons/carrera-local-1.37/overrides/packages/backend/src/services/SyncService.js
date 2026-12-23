@@ -1,3 +1,4 @@
+import { RingPit } from "@addon/source/packages/backend/src/lib/ringPit.js";
 import { randomUUID } from "node:crypto";
 import { SectorTiming } from "@addon/source/packages/backend/src/lib/sectorTiming.js";
 
@@ -12,6 +13,7 @@ import { SectorTiming } from "@addon/source/packages/backend/src/lib/sectorTimin
  */
 export class SyncService {
   constructor(io) {
+    this.ringPit = new RingPit();
     this.source = null; // ControlUnit ou Simulator (set via setDevice)
     this.io = io;
     this.sessionService = null;
@@ -50,6 +52,9 @@ export class SyncService {
       this.io?.emit("cu:connected");
     };
     this._onDisconnected = () => {
+      this.ringPit.reset();
+      this.bots?.stop("CU getrennt");
+      this.virtualController?.disconnect();
       this.chaos?.disconnect();
       this.cuStatus = null;
       this.lastStatusAt = null;
@@ -72,6 +77,9 @@ export class SyncService {
    * @param {ControlUnit|CarreraSimulator} device
    */
   setDevice(device) {
+    this.ringPit.reset();
+    this.bots?.stop("CU getrennt");
+    this.virtualController?.disconnect();
     this.chaos?.disconnect();
     // Remove listeners from old device
     if (this.source) {
@@ -125,6 +133,8 @@ export class SyncService {
    * Format: { controller: 0-5, timestamp: ms, sector: 1-3 }
    */
   async handleTimerEvent(event) {
+
+    if (event.sector === 3) this.virtualController?.cancel("Chaos-Signal");
     const { controller, timestamp, sector } = event;
     if (
       !Number.isInteger(controller) ||
@@ -135,6 +145,8 @@ export class SyncService {
       ![1, 2, 3].includes(sector)
     )
       return;
+    this.ringPit.timer(this.sessionService,event);
+    this.bots?.timer(event);
     if (sector === 3 && this.chaos?.timer(event)) return;
     const session = this.sessionService;
     const running = session?.isActive() && session.sessionStatus !== "paused";
@@ -190,6 +202,7 @@ export class SyncService {
    * Handle status event from CU
    */
   handleStatus(status) {
+    status = this.ringPit.status(this.sessionService,status);
     const wasInLights = this.isInLightsSequence(this.cuStatus);
     const isInLights = this.isInLightsSequence(status);
     const isNowRacing = status?.start === 0 || status?.start === 7;
@@ -199,6 +212,8 @@ export class SyncService {
     const isFirstLight = status?.start === 1;
 
     this.cuStatus = status;
+    this.virtualController?.status(status);
+    this.bots?.status(status);
     this.chaos?.status(status);
     this.lastStatusAt = Date.now();
     this.revision++;
@@ -256,9 +271,25 @@ export class SyncService {
   }
 
   effectivePollInterval() {
-    return this.chaos?.eligible()
+    return this.bots?.active ? 75 : this.virtualController?.active || this.chaos?.eligible()
       ? Math.min(100, this.pollInterval)
       : this.pollInterval;
+  }
+
+  async pollDrivers(source, valid) {
+    const bots = this.bots, run = bots.run;
+    const first = await source.poll(200, true);
+    if (!valid()) return first;
+    bots.log?.poll(first, source);
+    if (first || !source.retryableStatus || !run || bots.run !== run ||
+        !bots.usb || !bots.guard()) return first;
+    const now = performance.now();
+    if (now - (this.lastStatusRetry ?? -Infinity) < 1000) return;
+    this.lastStatusRetry = now;
+    // One fresh read only. Never replay a throttle, timer or button command.
+    const next = await source.poll(125, true);
+    if (valid()) bots.log?.poll(next, source);
+    return next?.type === "status" ? next : undefined;
   }
 
   startPolling() {
@@ -280,7 +311,14 @@ export class SyncService {
         if (!valid()) return;
         if (source.poll && source.isConnected?.()) {
           const request = Promise.resolve().then(async () => {
-            const reply = await source.poll();
+            const driving = this.bots?.active;
+            const reply = driving ? await this.pollDrivers(source, valid) : this.virtualController?.active
+              ? await source.poll(125)
+              : await source.poll();
+            if (!driving && valid()) this.bots?.log?.poll(reply, source);
+            if (!reply && valid()) this.bots?.stop("Ungültige CU-Antwort");
+            if (!reply && valid())
+              this.virtualController?.cancel("Ungültige CU-Antwort");
             if (!reply && valid())
               this.chaos?.monitor.fault("Ungültige CU-Antwort");
             if (reply?.type === "timer") await this._timerProcessing;
@@ -294,6 +332,11 @@ export class SyncService {
           }
         }
       } catch (error) {
+        if(valid())this.bots?.stop("USB-Abfrage fehlgeschlagen");
+        if (valid())
+          this.virtualController?.cancel(
+            "USB-Abfrage fehlgeschlagen · " + error.message,
+          );
         if (valid()) this.chaos?.monitor.fault("CU-Abfrage: " + error.message);
         console.warn("[SyncService] Poll error:", error.message);
       }
@@ -376,6 +419,8 @@ export class SyncService {
   }
 
   async reset() {
+    this.ringPit.reset();
+    await this.bots?.stop("CU-Reset");
     this.lastTimestamps.clear();
     this.sectors.reset();
     this.sectorSessionKey = null;

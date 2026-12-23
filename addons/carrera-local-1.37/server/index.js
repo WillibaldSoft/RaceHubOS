@@ -1,3 +1,5 @@
+import {driversRouter} from "@addon/source/packages/backend/src/routes/virtualDrivers.js";
+import { virtualControllerRouter } from "@addon/source/packages/backend/src/routes/virtualController.js";
 import { chaosRouter } from "@addon/source/packages/backend/src/routes/chaosPenalty.js";
 import express from "express";
 import { UsbDiscovery } from "@addon/source/packages/backend/src/services/UsbDiscovery.js";
@@ -14,6 +16,8 @@ import { createSectorTimingRouter } from "@addon/source/packages/backend/src/rou
 export default async function register(ctx) {
   if (ctx.version !== "1.37.0")
     throw new Error("Diese Migration ist nur gegen RaceHubOS 1.37.0 geprüft.");
+  ctx.app.use("/api/virtual-drivers",await driversRouter(ctx.services.sync));
+  ctx.app.use("/api/virtual-controller",virtualControllerRouter(ctx.services.sync));
   ctx.app.use("/api/chaos-penalty", await chaosRouter(ctx));
   ctx.app.use("/api/catalog", catalog);
   ctx.app.use(

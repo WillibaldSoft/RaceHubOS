@@ -1,0 +1,563 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  VirtualDrivers,
+  defaults,
+  validate,
+  profile,
+  pace,
+  fitsRing,
+} from "../source/packages/backend/src/services/virtualDrivers.js";
+test("Plan und Reglergrenzen", () => {
+  const plan = JSON.parse(
+    readFileSync(
+      new URL(
+        "../legacy-addons/track-planner/track-plans/froehlichring.json",
+        import.meta.url,
+      ),
+    ),
+  );
+  assert(fitsRing(plan));
+  plan.pieces[49].type = "Standardgerade";
+  assert(!fitsRing(plan));
+  const a = defaults();
+  assert(a.every((s) => s.mode === "human"));
+  a[0].mode = "adaptive";
+  a[0].reference = 1;
+  assert.throws(() => validate(a));
+  a[0].reference = 2;
+  a[0].straight = 8;
+  assert.throws(() => validate(a));
+});
+test("Lernphase, Geraden, K1 und reale Vergleichszeit", () => {
+  const cfg = {
+    ...defaults()[0],
+    mode: "adaptive",
+    reference: "real",
+    level: "easy",
+  };
+  const c = {
+    cfg,
+    limit: 2,
+    laps: [12000, 12000, 12000],
+    at: 0,
+    sector: 1,
+    times: { 1: [5000, 5000], 2: [5000] },
+  };
+  const h = [
+    { id: 1, driverId: "real", laps: [9900, 10000, 17000] },
+    { id: 4, laps: [13000, 13000, 13000] },
+  ];
+  pace(c, h);
+  assert.equal(c.target, 11000);
+  assert.equal(c.limit, 3);
+  assert.equal(profile(c, 4300)[0], 2);
+  c.times[2].push(5000);
+  assert.equal(profile(c, 4300)[0], 3);
+  c.sector = 2;
+  assert.equal(profile(c, 1600)[0], 3);
+  assert.match(profile(c, 3000)[1], /K1/);
+  assert.equal(profile(c, 6000)[0], 2);
+  c.laps = [8000, 8000, 8000];
+  pace(c, h);
+  assert.equal(c.limit, 2);
+});
+function setup() {
+  let now = 0;
+  const serial = {},
+    sent = [],
+    slots = defaults();
+  slots[0].mode = "track";
+  slots[5].mode = "steady";
+  const source = {
+    serial,
+    connected: true,
+    transport: serial,
+    version: async () => "5339",
+    controllerFrame: async (f, g) => {
+      assert(g());
+      sent.push(f);
+    },
+  };
+  const sessionService = {
+    activeSessionId: "s",
+    virtualTrack: { ring: true },
+    currentPhase: "practice",
+    sessionStatus: "active",
+    sessionConfig: { startedAt: 1 },
+    hasDriverFinished: (d) => d.done,
+    sessionDrivers: [0, 1, 5].map((controller) => ({
+      controller,
+      driverId: String(controller),
+    })),
+  };
+  const sync = { sessionService, source, cuStatus: { start: 0 } };
+  const b = new VirtualDrivers(
+    sync,
+    new Map([
+      ["0", slots[0]],
+      ["5", slots[5]],
+    ]),
+    () => now,
+  );
+  b.status(sync.cuStatus);
+  return {
+    b,
+    sent,
+    sync,
+    arm: () => b.arm({ confirmed: true, session: "s", nonce: b.nonce }),
+    tick: (n) => {
+      now += n;
+      b.status(sync.cuStatus);
+    },
+  };
+}
+test("USB-Freigabe, Handregler, Chaos und Rückgabe", async () => {
+  const { b, arm, tick, sync, sent } = setup();
+  sync.sessionService.virtualTrack.ring = false;
+  await assert.rejects(arm);
+  sync.sessionService.virtualTrack.ring = true;
+  await arm();
+  sync.cuStatus.start = 3;
+  tick(50);
+  assert.equal(sent.length, 0);
+  sync.cuStatus.start = 0;
+  tick(50);
+  assert.equal(sent[0], "C200000000020");
+  await b.timer({ sector: 3 });
+  assert.equal(sent.at(-1), "C000000000000");
+  assert(!b.active);
+});
+test("Bedienfenster, CU und Sensor überwachen", async () => {
+  for (const mode of ["beat", "cu", "sensor", "finish", "duplicate"]) {
+    const { b, arm, tick, sync } = setup();
+    const owner = await arm();
+    tick(10);
+    if (mode === "finish")
+      sync.sessionService.sessionDrivers.forEach((d) => (d.done = true));
+    if (mode === "duplicate")
+      for (const timestamp of [100, 5100])
+        b.timer({ sector: 1, controller: 0, timestamp });
+    for (let i = 0; i < 45 && b.active; i++) {
+      if (mode !== "beat") b.heartbeat(owner);
+      tick(mode === "cu" ? 700 : 500);
+      await Promise.resolve();
+    }
+    assert(!b.active, mode);
+  }
+});
+test("Verzögerten Impuls nach Stopp verwerfen", async () => {
+  const { b, arm, tick, sync } = setup();
+  let guard;
+  sync.source.controllerFrame = async (f, g) => {
+    guard = g;
+  };
+  await arm();
+  tick(10);
+  b.stop("Test");
+  assert.equal(guard(), false);
+});
+test("Handregler ohne Freigabe, fehlende Zwischenzeit und Chaos", () => {
+  const { b, sent, tick } = setup();
+  const cross = (sector, timestamp) =>
+    b.timer({ controller: 1, sector, timestamp });
+  b.log.control("start");
+  cross(1, 100);
+  cross(2, 5100);
+  cross(1, 10600);
+  cross(1, 21000);
+  cross(3, 21100);
+  const [lap, bad, chaos] = b.log.view().rows;
+  assert.deepEqual(
+    [lap.s1, lap.s2, lap.lap, lap.profile, lap.events],
+    [5000, 5500, 10500, null, []],
+  );
+  assert(bad.invalid);
+  assert.equal(chaos.invalid, "Chaos");
+  assert.equal(sent.length, 0);
+  tick(3600001);
+  assert(!b.log.view().active);
+  b.log.control("clear");
+  assert.equal(b.log.rows.length, 0);
+});
+test("K1-Befehl ab Zwischenzeit und kein erfundener Bremsvorgang", async () => {
+  for (const reduced of [true, false]) {
+    const { b, arm, tick } = setup();
+    b.log.control("start");
+    const owner = await arm();
+    const cross = (sector, timestamp) =>
+      b.timer({ controller: 0, sector, timestamp });
+    async function advance(n) {
+      b.heartbeat(owner);
+      tick(n);
+      await new Promise((r) => setImmediate(r));
+    }
+    await advance(50);
+    const c = b.cars[0];
+    c.times = { 1: [5000, 5000], 2: [5000, 5000] };
+    c.cfg.k1 = reduced ? 1 : 2;
+    cross(1, 100);
+    await advance(100);
+    cross(2, 5100);
+    for (let i = 0; i < 6; i++) await advance(500);
+    cross(1, 10100);
+    await b.stop("Test");
+    const row = b.log.rows[0];
+    assert.equal(row.k1Reduced, reduced);
+    assert.equal(row.k1Ms, reduced ? 1500 : 3000);
+    assert.equal(row.events.at(-1).gas, c.cfg.k1);
+  }
+});
+test("Zwischenzeit vor Ziel startet keine Runde, USB-Status separat protokolliert", () => {
+  const { b, sync } = setup();
+  b.log.control("start");
+  b.timer({ controller: 1, sector: 2, timestamp: 50 });
+  assert.equal(b.log.pending.size, 0);
+  const status = { type: "status", start: 0, mode: 5, pit: [false, false] };
+  for (let i = 0; i < 2; i++) b.log.poll(status, sync.source);
+  b.log.poll({ ...status, pit: [false, true] }, sync.source);
+  b.log.poll(undefined, { lastPollHex: "3f", lastParseError: "test" });
+  assert.equal(b.log.trace.length, 3);
+  assert.equal(b.log.trace[2].hex, "3f");
+  for (const [sector, timestamp] of [
+    [1, 5000],
+    [2, 10000],
+    [1, 15000],
+  ])
+    b.timer({ controller: 1, sector, timestamp });
+  assert.equal(b.log.rows.length, 1);
+  assert.equal(b.log.rows[0].lap, 10000);
+  b.log.control("clear");
+  assert.equal(b.log.trace.length, 0);
+});
+test("Fröhlichring 12/8/7 bei 65 %, adaptive Grenze bleibt erhalten", () => {
+  const a = defaults();
+  Object.assign(a[0], {
+    mode: "track",
+    straight: 12,
+    curve: 8,
+    k1: 7,
+    brake: 65,
+  });
+  const cfg = validate(a)[0];
+  const c = {
+    cfg,
+    limit: cfg.straight,
+    at: 0,
+    sector: 2,
+    times: { 1: [4800, 4800], 2: [5600, 5600] },
+  };
+  assert.equal(profile(c, 1500)[0], 12);
+  assert.equal(profile(c, 3000)[0], 8);
+  assert.equal(profile(c, 3200)[0], 7);
+  a[0].straight = 13;
+  assert.throws(() => validate(a));
+  a[0].straight = 12;
+  a[0].mode = "adaptive";
+  assert.throws(() => validate(a));
+});
+test("12/9/8: Grundgas bis zur Zwischenzeit, längere Geraden und K1 bei 65 %", () => {
+  const a = defaults();
+  Object.assign(a[0], {
+    mode: "track",
+    straight: 12,
+    curve: 9,
+    k1: 8,
+    brake: 65,
+  });
+  const c = {
+    cfg: validate(a)[0],
+    limit: 12,
+    at: 0,
+    sector: 1,
+    times: { 1: [4748, 4797, 4740], 2: [5443, 5516, 5504] },
+  };
+  for (const [sector, end] of [
+    [1, 0.95],
+    [2, 0.415],
+  ]) {
+    c.sector = sector;
+    const span = (Math.min(...c.times[sector]) * 8) / 9;
+    const oldEnd = span * end - 180;
+    assert.equal(profile(c, oldEnd + 50)[0], 12);
+    assert.equal(profile(c, oldEnd + 80)[0], 9);
+    if (sector === 1) {
+      for (let t = 4000; t <= 4950; t += 10) assert.equal(profile(c, t)[0], 9);
+      assert.equal(profile(c, 5000)[0], 8);
+    } else {
+      assert.equal(profile(c, span * 0.65 - 1)[0], 9);
+      assert.equal(profile(c, span * 0.65 + 1)[0], 8);
+    }
+  }
+});
+test("15/10/8: Vollgas nur in beiden Zeitfenstern, Rücknahme ab 65 %", async () => {
+  const { controllerFrame } =
+    await import("../source/packages/backend/src/services/virtualController.js");
+  const slots = defaults();
+  Object.assign(slots[0], {
+    mode: "track",
+    straight: 15,
+    curve: 10,
+    k1: 8,
+    brake: 65,
+  });
+  const cfg = validate(slots)[0];
+  const c = {
+    cfg,
+    limit: cfg.straight,
+    at: 0,
+    sector: 1,
+    times: { 1: [4800, 4900], 2: [5500, 5600] },
+  };
+  assert.equal(profile(c, 3100)[0], 10);
+  assert.equal(profile(c, 3300)[0], 15);
+  assert.equal(controllerFrame(1, profile(c, 3300)[0], false), "C?00000000000");
+  assert.equal(profile(c, 3600)[0], 10);
+  c.sector = 2;
+  assert.equal(profile(c, 1200)[0], 10);
+  assert.equal(profile(c, 1400)[0], 15);
+  assert.equal(profile(c, 1800)[0], 10);
+  assert.equal(profile(c, 2860)[0], 8);
+  slots[0].straight = 16;
+  assert.throws(() => validate(slots));
+  slots[0].straight = 15;
+  slots[0].mode = "adaptive";
+  assert.throws(() => validate(slots));
+});
+test("Einmalige Weichenfahrt R1, erst nach Lern- und Referenzrunde", async () => {
+  const { trialButton } =
+    await import("../source/packages/backend/src/services/virtualDrivers.js");
+  const c = { at: 0, sector: 1, times: { 1: [4900, 3700], 2: [5500, 4300] } };
+  for (const n of [null, 0, 1, 2, 3, 5, 6]) {
+    c.testLines = n;
+    assert(!trialButton(c, 1300));
+  }
+  c.testLines = 4;
+  assert(!trialButton(c, 600));
+  assert(trialButton(c, 1300));
+  assert(!trialButton(c, 2200));
+  c.sector = 2;
+  assert(!trialButton(c, 1450));
+  assert(trialButton(c, 2850));
+  assert(trialButton(c, 3800));
+  assert(!trialButton(c, 4300));
+  const { b, sync, tick, sent } = setup();
+  b.log.control("start");
+  const arm = () =>
+    b.arm({
+      confirmed: true,
+      session: "s",
+      nonce: b.nonce,
+      insidePitTrial: true,
+    });
+  await assert.rejects(arm);
+  sync.sessionService.sessionDrivers.length = 1;
+  const owner = await arm();
+  const car = b.cars[0];
+  Object.assign(car, c);
+  async function step(ms) {
+    b.heartbeat(owner);
+    tick(ms);
+    await new Promise((r) => setImmediate(r));
+  }
+  for (let i = 0; i < 6; i++) await step(500);
+  assert.equal(sent.at(-1), "C210000000000");
+  sync.cuStatus.pit = [true];
+  await step(100);
+  assert.equal(sent.at(-1), "C200000000000");
+  await b.stop("Test");
+});
+test("Doppelweiche: 15/11/8 vor dem Tastendruck drosseln, erst am Sensor freigeben", async () => {
+  const { b, sync, tick, sent } = setup();
+  sync.sessionService.sessionDrivers.length = 1;
+  Object.assign(b.profiles.get("0"), {
+    curve: 11,
+    straight: 15,
+    k1: 8,
+    brake: 65,
+  });
+  b.log.control("start");
+  const owner = await b.arm({
+    confirmed: true,
+    session: "s",
+    nonce: b.nonce,
+    insidePitTrial: true,
+  });
+  const c = b.cars[0];
+  Object.assign(c, {
+    sector: 1,
+    testLines: 4,
+    times: { 1: [4885, 3912], 2: [5568, 4291] },
+    last: 38242,
+  });
+  async function step(ms) {
+    b.heartbeat(owner);
+    tick(ms);
+    await new Promise((r) => setImmediate(r));
+    return sent.at(-1);
+  }
+  await step(0);
+  assert.equal(await step(500), "C;00000000000");
+  assert.equal(await step(100), "C800000000000");
+  assert.equal(await step(319), "C810000000000");
+  for (let i = 0; i < 5; i++) await step(250);
+  assert.equal(await step(12), "C800000000000");
+  assert.equal(await step(270), "C800000000000");
+  assert.equal(profile({ ...c, testLines: 3 }, 2451)[0], 15);
+  for (let i = 0; i < 5; i++) assert.equal(await step(500), "C800000000000");
+  b.timer({ controller: 0, sector: 2, timestamp: 43193 });
+  assert.equal(await step(20), "C;00000000000");
+  for (let i = 0; i < 5; i++) await step(500);
+  assert.equal(sent.at(-1), "C810000000000");
+  await b.stop("Test");
+});
+test("Rennposition nach Lernphase, Führungswechsel und feste Obergrenze", async () => {
+  const { b, sync, arm, tick } = setup(),
+    s = sync.sessionService;
+  s.currentPhase = "race";
+  s.sessionDrivers.length = 2;
+  const [me, rival] = s.sessionDrivers;
+  b.profiles.get("0").racePace = true;
+  await arm();
+  tick(20);
+  const c = b.cars[0],
+    values = () => [c.limit, c.cfg.curve, c.cfg.k1, c.cfg.brake];
+  assert.deepEqual(values(), [12, 9, 8, 65]);
+  let t = 100;
+  b.timer({ controller: 0, sector: 1, timestamp: t });
+  function lap(gap, dirty = false) {
+    c.dirty = dirty;
+    b.timer({ controller: 0, sector: 2, timestamp: (t += 4000) });
+    b.timer({ controller: 0, sector: 1, timestamp: (t += 4500) });
+    Object.assign(me, {
+      position: gap < 0 ? 2 : 1,
+      totalTime: t,
+      totalLaps: Math.floor(t / 8500),
+    });
+    Object.assign(rival, { totalTime: t + gap, totalLaps: me.totalLaps });
+    b.raceCrossing(me);
+    b.raceCrossing(me);
+    return values();
+  }
+  assert.deepEqual(lap(200), [12, 9, 8, 65]);
+  assert.deepEqual(lap(200), [12, 9, 8, 65]);
+  assert.deepEqual(lap(200), [12, 8, 8, 65]);
+  assert.deepEqual(lap(200), [8, 8, 8, 65]);
+  assert.deepEqual(lap(200), [8, 8, 8, 65]);
+  assert.deepEqual(lap(-500, true), [8, 8, 8, 65]);
+  assert.deepEqual(lap(-500), [12, 8, 8, 65]);
+  assert.deepEqual(lap(-500), [12, 9, 8, 65]);
+  assert.deepEqual(lap(-500), [15, 10, 8, 65]);
+  assert.deepEqual(lap(-500), [15, 11, 8, 65]);
+  assert.deepEqual(lap(-500), [15, 11, 8, 65]);
+  assert.deepEqual(lap(0), [15, 11, 8, 65]);
+  assert.equal(b.view().cars[0].racePace.state, "Rückstand");
+  assert.equal(b.profiles.get("0").curve, 2);
+  await b.stop("Test");
+});
+test("Renntempo verändert weder Training noch Qualifying", async () => {
+  for (const phase of ["practice", "qualif"]) {
+    const { b, sync, arm } = setup();
+    sync.sessionService.currentPhase = phase;
+    b.profiles.get("0").racePace = true;
+    await arm();
+    assert.equal(b.cars[0].cfg.curve, 2);
+    assert.equal(b.view().cars[0].racePace, null);
+    await b.stop("Test");
+  }
+  const slots = defaults();
+  delete slots[0].racePace;
+  assert.equal(validate(slots)[0].racePace, false);
+  slots[0].racePace = true;
+  assert.throws(() => validate(slots));
+});
+test("Fahrerprofil wandert frei mit, menschliche Regler bleiben unberührt", async () => {
+  const { b, arm, sync, tick, sent } = setup();
+  b.profiles.delete("5");
+  b.profiles.get("0").racePace = true;
+  const s = sync.sessionService;
+  s.currentPhase = "race";
+  const bot = s.sessionDrivers[0],
+    human = s.sessionDrivers[1];
+  s.sessionDrivers = [human, bot];
+  for (const index of [5, 2, 4, 0, 3, 1]) {
+    bot.controller = index;
+    human.controller = index === 0 ? 1 : 0;
+    const view = b.view();
+    assert.equal(view.slots[index].mode, "track");
+    assert.equal(view.slots[human.controller].mode, "human");
+    await arm();
+    tick(50);
+    assert.equal(
+      sent.at(-1),
+      "C" + "00".repeat(index) + "80" + "00".repeat(5 - index),
+    );
+    assert.equal(b.view().cars[0].racePace.straight, 12);
+    await b.stop("Test");
+  }
+  s.sessionDrivers = [human];
+  await assert.rejects(arm);
+});
+test("Tankfahrt: alle Weichen, 01 zum Tanken, Ausfahrt erst nach Tankanstieg", async () => {
+  const { b, sync, arm, tick, sent } = setup();
+  sync.sessionService.sessionDrivers.length = 1;
+  Object.assign(b.profiles.get("0"), {
+    mode: "steady",
+    curve: 11,
+    k1: 8,
+    straight: 15,
+    autoFuel: true,
+    fuelAt: 4,
+    fuelTo: 14,
+  });
+  const owner = await arm();
+  async function step(fuel, pit = false, mode = 5) {
+    b.heartbeat(owner);
+    Object.assign(sync.cuStatus, { fuel: [fuel], pit: [pit], mode });
+    tick(100);
+    await new Promise((r) => setImmediate(r));
+    return sent.at(-1);
+  }
+  assert.equal(await step(4, false, 4), "C;00000000000");
+  assert.equal(await step(5), "C;00000000000");
+  for (let i = 0; i < 12; i++) assert.equal(await step(4), "C810000000000");
+  assert.equal(await step(4, true), "C010000000000");
+  assert.equal(await step(9, true), "C010000000000");
+  assert.equal(await step(14, true), "C800000000000");
+  for (let i = 0; i < 12; i++) await step(14);
+  assert.equal(await step(14), "C;00000000000");
+  await b.stop("Test");
+});
+test("Kein Weichenkommando bei Reparatur, belegter Box oder fremder Strecke, Stopp bei Tankfehlern", async () => {
+  const { fuelRoute } =
+    await import("../source/packages/backend/src/services/virtualFuel.js");
+  const cfg = { curve: 11, autoFuel: true, fuelAt: 4, fuelTo: 14 };
+  const c = { cfg, id: 3, gas: 11, lane: false };
+  const s = {
+    mode: 5,
+    pit: [false, false, false, false],
+    fuel: [12, 12, 12, 3],
+  };
+  for (const options of [
+    { ring: false },
+    { ring: true, penalty: true },
+    { ring: true, occupied: true },
+  ]) {
+    fuelRoute(c, s, 10, options);
+    assert.equal(c.lane, false);
+  }
+  const route = (now) => fuelRoute(c, s, now, { ring: true });
+  route(20);
+  assert(c.lane);
+  s.pit[3] = true;
+  route(200);
+  assert.equal(c.gas, 0);
+  assert.match(route(5300), /steigt nicht/);
+  s.pit[3] = false;
+  assert.match(route(5400), /verloren/);
+  const slots = defaults();
+  slots[0].fuelAt = 10;
+  slots[0].fuelTo = 10;
+  assert.throws(() => validate(slots));
+});

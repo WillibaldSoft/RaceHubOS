@@ -1,3 +1,4 @@
+import {DriverControl} from "@addon/source/packages/frontend/src/components/VirtualDrivers.jsx";
 import {
   ChaosNotice,
   ChaosControl,
@@ -28,6 +29,7 @@ function App() {
                     <RaceAlertsProvider>
                       <RaceSounds />
                       <RaceStartSound />
+                      <DriverControl />
                       <ChaosControl />
                       <ChaosNotice />
                       <AppRoutes />

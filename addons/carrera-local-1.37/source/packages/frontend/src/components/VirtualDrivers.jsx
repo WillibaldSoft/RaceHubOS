@@ -1,0 +1,942 @@
+import { useEffect, useRef, useState } from "react";
+import { useSession } from "@/context/SessionContext";
+const url = (import.meta.env.VITE_API_URL || "") + "/api/virtual-drivers";
+async function request(body, path = "") {
+  const res = await fetch(
+    url + path,
+    body
+      ? {
+          method: path === "/profiles" ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          keepalive: body.action === "stop",
+        }
+      : {},
+  );
+  const data = await res.json();
+  if (!res.ok) throw Error(data.error || "USB-Verbindung prüfen");
+  return data;
+}
+const button =
+  "rounded-md px-3 py-2 font-semibold bg-primary text-primary-foreground disabled:opacity-50";
+function maxStraight(v) {
+  return v.mode === "track" && v.curve >= 10
+    ? 15
+    : v.mode === "track" && v.curve === 8
+      ? 12
+      : Math.min(15, v.curve + 3);
+}
+export function DriverSettings({ standalone = false }) {
+  const [rename, setRename] = useState("");
+  const [cars, setCars] = useState([]),
+    [carId, setCar] = useState(""),
+    [slot, setSlot] = useState(""),
+    [onlyCar, confirmCar] = useState(false),
+    [result, setResult] = useState("");
+  function resetPair() {
+    confirmCar(false);
+    setResult("");
+  }
+  async function pair() {
+    if (
+      !slot ||
+      !onlyCar ||
+      !carId ||
+      current?.preferredCarId !== carId ||
+      busy
+    )
+      return;
+    lock(true);
+    resetPair();
+    try {
+      const data = await request(
+        { driverId: selected, carId, slot: Number(slot), onlyCar: true },
+        "/pair",
+      );
+      setResult(
+        "Anlernbefehle für Regler " +
+          data.slot +
+          " gesendet. Prüfe, ob die Fahrzeuglichter blinken und danach die mittlere CU-LED dauerhaft leuchtet. Die CU bestätigt die Fahrzeugadresse nicht per USB.",
+      );
+    } catch (e) {
+      setResult(
+        e.message + " Vor einem neuen Versuch den CODE-Modus der CU prüfen.",
+      );
+    } finally {
+      lock(false);
+    }
+  }
+
+  const [people, setPeople] = useState(null),
+    [selected, select] = useState(""),
+    [name, setName] = useState(""),
+    [draft, edit] = useState(null),
+    [message, show] = useState(""),
+    [busy, lock] = useState(false);
+  useEffect(() => {
+    if (standalone) void load(false);
+  }, [standalone]);
+  const current = people?.find((d) => d.id === selected);
+  const renameAllowed = current && current.config.mode !== "human";
+  function pick(person) {
+    resetPair();
+    setSlot("");
+    setCar(person?.preferredCarId || "");
+    select(person?.id || "");
+    edit(person?.config || null);
+    setRename(person?.name || "");
+    show("");
+  }
+  async function load(save, create = false) {
+    lock(true);
+    show("");
+    try {
+      if (!save && !create) setCars((await request(null, "/cars")).cars);
+      const data = await request(
+        create
+          ? { name: name.trim() }
+          : save
+            ? {
+                driverId: selected,
+                config: draft,
+                preferredCarId:
+                  renameAllowed && carId !== (current.preferredCarId || "")
+                    ? carId || null
+                    : undefined,
+                rename:
+                  renameAllowed && rename !== current.name ? rename : undefined,
+              }
+            : null,
+        "/profiles",
+      );
+      setPeople(data.profiles);
+      const person =
+        data.profiles.find((p) => p.id === data.id) ||
+        data.profiles.find((p) => p.config.mode !== "human");
+      pick(person);
+      if (save || create) {
+        if (create) setName("");
+        show(create ? "Virtueller Fahrer angelegt" : "Fahrprofil gespeichert");
+        window.dispatchEvent(new Event("driver-settings"));
+      }
+    } catch (e) {
+      show(e.message);
+    } finally {
+      lock(false);
+    }
+  }
+  return (
+    <details
+      open={standalone || undefined}
+      className="rounded-xl border p-4 text-sm"
+      onToggle={(e) => {
+        if (!e.currentTarget.open) resetPair();
+        if (!standalone && e.currentTarget.open && !people && !busy)
+          load(false);
+      }}
+    >
+      <summary className="cursor-pointer font-semibold text-base">
+        Virtuelle Fahrer · Fröhlichring
+      </summary>
+      <div className="mt-4 space-y-3">
+        <p>
+          Das Profil folgt dem Fahrer. In der Startaufstellung Fahrer und Auto
+          einem beliebigen freien Regler von 1 bis 6 zuordnen. Echte Fahrer
+          behalten ihren Handregler. Für virtuelle Fahrer den jeweiligen
+          Handregler ausschalten und die Fahrt pro Sitzung freigeben.
+        </p>
+        {standalone && (
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {people
+              ?.filter((p) => p.config.mode !== "human")
+              .map((p) => (
+                <button
+                  type="button"
+                  disabled={busy}
+                  key={p.id}
+                  aria-pressed={p.id === selected}
+                  onClick={() => pick(p)}
+                  className={
+                    "rounded-xl border p-3 text-left hover:bg-accent " +
+                    (p.id === selected ? "border-primary bg-primary/5" : "")
+                  }
+                >
+                  <strong className="block truncate text-base">{p.name}</strong>
+                  <span className="block">
+                    {p.config.mode === "steady"
+                      ? "Konstant · Gas " + p.config.curve
+                      : p.config.racePace
+                        ? "Rennen · bis 15/11/8"
+                        : (p.config.mode === "adaptive"
+                            ? "Adaptiv"
+                            : "Fröhlichring") +
+                          " · " +
+                          p.config.straight +
+                          "/" +
+                          p.config.curve +
+                          "/" +
+                          p.config.k1}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {p.config.autoFuel
+                      ? "Tanken ab " +
+                        p.config.fuelAt +
+                        " → " +
+                        p.config.fuelTo +
+                        " von 15"
+                      : "Tankautomatik aus"}
+                  </span>
+                </button>
+              ))}
+          </div>
+        )}
+        <div className="rounded-lg bg-muted p-3 space-y-1">
+          <p>
+            <b>Ziel → Zwischenzeit</b> · Infield mit K1, kurzer Schub vor der
+            Messung
+          </p>
+          <p>
+            <b>Zwischenzeit → Ziel</b> · Kurvenfolge, Schub an der Doppelweiche,
+            frühe Gasrücknahme vor K1 und Box
+          </p>
+          <p>
+            Nach zwei Messungen je Abschnitt wird die Position zeitlich
+            geschätzt. Je kleiner der Prozentwert, desto früher sinkt das Gas im
+            zweiten Abschnitt. Bei Tankbedarf fordert die Tankautomatik alle
+            Weichen an.
+          </p>
+        </div>
+        <p>
+          Adaptiv vergleicht die letzten drei gültigen Runden. Das Gas auf den
+          Geraden ändert sich um höchstens eine Stufe pro Runde. Die
+          Prozentwerte beziehen sich auf die Rundenzeit.
+        </p>
+        <div className="flex flex-wrap gap-2 items-end">
+          <label className="grid gap-1">
+            Neuer virtueller Fahrer
+            <input
+              className="rounded border bg-background p-2"
+              placeholder="Name"
+              value={name}
+              maxLength={60}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className={button}
+            disabled={busy || !name.trim()}
+            onClick={() => load(false, true)}
+          >
+            Virtuellen Fahrer anlegen
+          </button>
+        </div>
+        <label className="grid gap-1">
+          Fahrerprofil
+          <select
+            aria-label="Fahrerprofil"
+            disabled={busy}
+            className="rounded border bg-background p-2"
+            value={selected}
+            onChange={(e) => {
+              pick(people.find((p) => p.id === e.target.value));
+            }}
+          >
+            <option value="">Fahrer auswählen</option>
+            {people?.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+                {p.number != null ? " #" + p.number : ""} ·{" "}
+                {p.config.mode === "human" ? "Handregler" : "Virtuell"}
+              </option>
+            ))}
+          </select>
+        </label>
+        {renameAllowed && (
+          <label className="grid gap-1">
+            Name des virtuellen Fahrers
+            <input
+              className="rounded border bg-background p-2"
+              disabled={busy}
+              maxLength={60}
+              value={rename}
+              onChange={(e) => {
+                setRename(e.target.value);
+                show("");
+              }}
+            />
+          </label>
+        )}
+        {renameAllowed && draft?.mode !== "human" && (
+          <fieldset disabled={busy} className="space-y-3 rounded-lg border p-3">
+            <legend className="px-1 font-semibold">Auto zuordnen</legend>
+            <label className="grid gap-1">
+              Bevorzugtes Auto
+              <select
+                className="w-full min-w-0 rounded border bg-background p-2"
+                aria-label="Bevorzugtes Auto"
+                value={carId}
+                onChange={(e) => {
+                  setCar(e.target.value);
+                  resetPair();
+                  show("");
+                }}
+              >
+                <option value="">Keine Zuordnung</option>
+                {cars.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {[c.brand, c.model, c.year, c.scale]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {carId !== (current.preferredCarId || "") ? (
+              <button
+                type="button"
+                className={button}
+                onClick={() => load(true)}
+              >
+                Zuordnung und Profil speichern
+              </button>
+            ) : (
+              carId &&
+              cars.some((c) => c.id === carId) && (
+                <>
+                  <label className="grid gap-1">
+                    Regler zum Anlernen
+                    <select
+                      className="rounded border bg-background p-2"
+                      aria-label="Regler zum Anlernen"
+                      value={slot}
+                      onChange={(e) => {
+                        setSlot(e.target.value);
+                        resetPair();
+                      }}
+                    >
+                      <option value="">Regler auswählen</option>
+                      {[1, 2, 3, 4, 5, 6].map((n) => (
+                        <option key={n} value={n}>
+                          Regler {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p>
+                    Nur bei freier USB-CU. Das Anlernen ändert die
+                    Fahrzeugadresse. Die CU kann die Anzahl der Autos auf der
+                    Strecke nicht prüfen. Alle Handregler ausschalten.
+                  </p>
+                  <label className="flex items-start gap-2 font-medium">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      disabled={!slot}
+                      checked={onlyCar}
+                      onChange={(e) => confirmCar(e.target.checked)}
+                    />
+                    Nur das ausgewählte Auto steht auf der Anschlussschiene. Die
+                    übrige Bahn einschließlich Boxengasse ist leer.
+                  </label>
+                  <button
+                    type="button"
+                    disabled={!onlyCar || !slot}
+                    className={button}
+                    onClick={pair}
+                  >
+                    Auto anlernen{slot ? " · Regler " + slot : ""}
+                  </button>
+                  {result && <p role="status">{result}</p>}
+                </>
+              )
+            )}
+          </fieldset>
+        )}
+        {draft &&
+          [draft].map((v) => {
+            function change(k, x) {
+              const a = { ...v, [k]: x };
+              if (a.mode !== "track") a.racePace = false;
+              else if (k === "mode") a.racePace = true;
+              a.k1 = Math.min(a.k1, a.curve);
+              a.straight = Math.max(
+                a.curve,
+                Math.min(a.straight, maxStraight(a)),
+              );
+              if (a.fuelAt >= a.fuelTo) a.fuelTo = a.fuelAt + 1;
+              edit(a);
+              show("");
+            }
+            function field(k, label, choices) {
+              return (
+                <label className="grid gap-1 text-xs">
+                  {label}
+                  <select
+                    aria-label={label}
+                    className="rounded-md border bg-background p-2 text-sm"
+                    value={k === "reference" && !v[k] ? "" : v[k]}
+                    onChange={(e) =>
+                      change(
+                        k,
+                        k === "reference"
+                          ? e.target.value || 0
+                          : typeof v[k] === "number"
+                            ? Number(e.target.value)
+                            : e.target.value,
+                      )
+                    }
+                  >
+                    {Object.entries(choices).map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              );
+            }
+            const nums = (a, b) =>
+              Object.fromEntries(
+                Array.from({ length: b - a + 1 }, (_, j) => [a + j, a + j]),
+              );
+            return (
+              <fieldset
+                disabled={busy}
+                key={selected}
+                className="flex items-end flex-wrap gap-3 border-t pt-2"
+              >
+                {field("mode", "Fahrweise", {
+                  human: "Handregler",
+                  steady: "Konstant",
+                  track: "Fröhlichring",
+                  adaptive: "Adaptiv",
+                })}
+                {v.mode === "track" && (
+                  <label className="flex items-center gap-2 pb-2">
+                    <input
+                      type="checkbox"
+                      aria-label="Renntempo nach Platzierung"
+                      checked={!!v.racePace}
+                      onChange={(e) => change("racePace", e.target.checked)}
+                    />
+                    Renntempo nach Platzierung
+                  </label>
+                )}
+                {v.mode !== "human" && (
+                  <>
+                    <label className="flex items-center gap-2 pb-2">
+                      <input
+                        type="checkbox"
+                        checked={!!v.autoFuel}
+                        onChange={(e) => change("autoFuel", e.target.checked)}
+                      />
+                      Tankautomatik
+                    </label>
+                    {v.autoFuel && (
+                      <>
+                        {field("fuelAt", "Tanken ab (von 15)", nums(1, 13))}
+                        {field(
+                          "fuelTo",
+                          "Tankziel (von 15)",
+                          nums(v.fuelAt + 1, 15),
+                        )}
+                        <p className="w-full text-xs">
+                          Nur am Fröhlichring mit aktivem Tank- und Boxenmodus.
+                          Bei Tankbedarf alle Weichen mit höchstens Gas 8
+                          anfordern, in der Box anhalten und bis zum Tankziel
+                          tanken. Bei ausbleibendem Tankanstieg stoppt die
+                          virtuelle Steuerung. Reparaturen haben Vorrang.
+                        </p>
+                      </>
+                    )}
+                  </>
+                )}
+                {v.racePace && (
+                  <p className="w-full text-xs">
+                    Im Rennen ersetzt die Regelung die Werte unten. Nach der
+                    Lernfahrt startet der Fahrer mit 12/9/8. Bei Führung sinkt
+                    das Tempo pro sauberer Runde bis 8/8/8, bei Rückstand steigt
+                    es bis 15/11/8. K1 bleibt bei 8 mit 65 % Rücknahme. Die
+                    folgenden Werte gelten für Training und Qualifying.
+                  </p>
+                )}
+                {v.mode !== "human" &&
+                  field(
+                    "curve",
+                    v.mode === "steady" ? "Gas" : "Grundgas",
+                    nums(1, 15),
+                  )}
+                {["track", "adaptive"].includes(v.mode) && (
+                  <>
+                    {field(
+                      "straight",
+                      "Gerade max.",
+                      nums(v.curve, maxStraight(v)),
+                    )}
+                    {field("k1", "K1 vor Box", nums(1, v.curve))}
+                    {field("brake", "Absenken ab (%)", nums(45, 65))}
+                    {v.mode === "adaptive" && (
+                      <>
+                        {field("level", "Schwierigkeit", {
+                          easy: "Leicht (+10 %)",
+                          equal: "Gleichauf",
+                          hard: "Schwer (−3 %)",
+                        })}
+                        {field("reference", "Vergleich", {
+                          "": "Alle realen · Median",
+                          ...Object.fromEntries(
+                            people.flatMap((p) =>
+                              p.config.mode === "human" && p.id !== selected
+                                ? [[p.id, p.name]]
+                                : [],
+                            ),
+                          ),
+                        })}
+                      </>
+                    )}
+                  </>
+                )}
+              </fieldset>
+            );
+          })}
+        <button
+          type="button"
+          className={button}
+          disabled={busy || !draft || (renameAllowed && !rename.trim())}
+          onClick={() => load(true)}
+        >
+          Fahrprofil speichern
+        </button>
+        <span role="status" className="ml-3">
+          {message}
+        </span>
+      </div>
+      <DriverDiagnosis />
+    </details>
+  );
+}
+export function DriverControl() {
+  const { session } = useSession();
+  return session?.id && ["active", "finishing"].includes(session.status) ? (
+    <Panel key={session.id} session={session.id} />
+  ) : null;
+}
+function Panel({ session }) {
+  const [data, set] = useState(null),
+    [ok, check] = useState(false),
+    [error, fail] = useState(""),
+    [busy, lock] = useState(false);
+  const owner = useRef(null),
+    seq = useRef(0),
+    timer = useRef(),
+    pending = useRef(false);
+  async function update(action) {
+    clearTimeout(timer.current);
+    const n = ++seq.current;
+    if (action) {
+      lock(true);
+      check(false);
+      fail("");
+    }
+    if (action === "arm") pending.current = true;
+    if (action === "stop") owner.current = null;
+    let delay = 1500;
+    try {
+      const d = await request(
+        action
+          ? { action, session, confirmed: ok, nonce: data?.nonce }
+          : owner.current
+            ? { action: "beat", owner: owner.current }
+            : null,
+      );
+      if (n !== seq.current) return;
+      if (d.owner) owner.current = d.owner;
+      if (!d.active) owner.current = null;
+      set(d);
+      delay = owner.current
+        ? 500
+        : d.session !== session ||
+            !d.roster.length ||
+            d.slots.some((v) => v.mode !== "human")
+          ? 2000
+          : 0;
+    } catch (e) {
+      if (n === seq.current) {
+        fail(e.message);
+        if (owner.current) return update("stop");
+      }
+    } finally {
+      if (n === seq.current) {
+        pending.current = false;
+        lock(false);
+        if (delay) timer.current = setTimeout(() => update(), delay);
+      }
+    }
+  }
+  useEffect(() => {
+    const dispose = () => {
+      ++seq.current;
+      clearTimeout(timer.current);
+      if (owner.current || pending.current)
+        request({ action: "stop" }).catch(() => {});
+      owner.current = null;
+      pending.current = false;
+    };
+    const refresh = () => {
+      if (!owner.current && !pending.current) update();
+    };
+    const visible = () => {
+      if (document.hidden) {
+        dispose();
+        check(false);
+      } else refresh();
+    };
+    refresh();
+    window.addEventListener("driver-settings", refresh);
+    document.addEventListener("visibilitychange", visible);
+    window.addEventListener("pagehide", dispose);
+    return () => {
+      dispose();
+      window.removeEventListener("driver-settings", refresh);
+      document.removeEventListener("visibilitychange", visible);
+      window.removeEventListener("pagehide", dispose);
+    };
+  }, []);
+  const bots = data?.roster.filter(
+    (c) => data.slots[c.id].mode !== "human" && !c.done,
+  );
+  if (data?.session !== session || (!bots?.length && !data.active)) return null;
+  const time = (t) => (t ? (t / 1000).toFixed(2) + " s" : "–");
+  return (
+    <aside
+      onKeyDown={(e) => e.stopPropagation()}
+      className="fixed bottom-3 left-3 z-[100] max-w-xs rounded-xl border bg-background p-3 text-sm shadow-lg space-y-2"
+    >
+      <b>
+        Virtuelle Fahrer ·{" "}
+        {data.waiting
+          ? "Start erwartet"
+          : data.active
+            ? "Aktiv"
+            : data.usb
+              ? "USB bereit"
+              : "USB fehlt"}
+      </b>
+      {bots.map((b) => {
+        const c = data.active && data.cars.find((v) => v.id === b.id);
+        return (
+          <div key={b.id}>
+            R{b.id + 1} · {b.name}
+            {data.slots[b.id].autoFuel && data.ring ? " · Tankautomatik" : ""}
+            {!c && data.race && data.slots[b.id].racePace
+              ? " · Rennen bis 15/11/8"
+              : ""}
+            {c && (
+              <>
+                <br />
+                Gas {c.gas} · {c.zone}
+                {c.racePace && (
+                  <div>
+                    {c.racePace.state} · {c.racePace.straight}/
+                    {c.racePace.curve}/8 · 65 %
+                  </div>
+                )}
+                {data.slots[b.id].mode === "adaptive" && (
+                  <div>
+                    Runde {time(c.lap)} · Ziel {time(c.target)}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        );
+      })}
+      {error || data.reason ? (
+        <p role="status">{error || data.reason}</p>
+      ) : null}
+      {data.active || busy ? (
+        <button
+          type="button"
+          className="w-full rounded-md bg-red-700 text-white p-2"
+          onClick={() => update("stop")}
+        >
+          Virtuelle Fahrer stoppen
+        </button>
+      ) : (
+        <>
+          <label className="block">
+            <input
+              type="checkbox"
+              checked={ok}
+              onChange={(e) => check(e.target.checked)}
+            />{" "}
+            Zugehörige Handregler aus, Strecke frei und CU-Stopp erreichbar
+          </label>
+          <button
+            type="button"
+            className={button}
+            disabled={!ok || !data.usb}
+            onClick={() => update("arm")}
+          >
+            Fahrt freigeben
+          </button>
+        </>
+      )}
+    </aside>
+  );
+}
+
+function DriverDiagnosis() {
+  const [data, set] = useState(null),
+    [err, error] = useState(""),
+    [busy, lock] = useState(false),
+    [ref, choose] = useState("");
+  async function read(action) {
+    lock(true);
+    error("");
+    try {
+      set(await request(action ? { action } : null, "/diagnosis"));
+    } catch (e) {
+      error(e.message);
+    } finally {
+      lock(false);
+    }
+  }
+  const rows = data?.rows || [];
+  const human = rows.filter((r) => !r.profile && !r.invalid);
+  const key = (r) => JSON.stringify([r.slot, r.driver, r.car]);
+  const names = new Map(
+    human.map((r) => [key(r), "R" + r.slot + " · " + r.name]),
+  );
+  const sample = human.filter((r) => !ref || key(r) === ref).slice(-5);
+  function median(k) {
+    const a = sample.map((r) => r[k]).sort((a, b) => a - b);
+    return (
+      (a[Math.floor((a.length - 1) / 2)] + a[Math.floor(a.length / 2)]) / 2
+    );
+  }
+  const sec = (n) =>
+    Number.isFinite(n) ? (n / 1000).toFixed(3).replace(".", ",") + " s" : "–";
+  function cell(r, k) {
+    const diff = Math.round(r[k] - median(k));
+    return (
+      <td className="p-2">
+        {sec(r[k])}
+        {r.profile && !r.invalid && sample.length > 0 && (
+          <div className="text-xs text-muted-foreground">
+            {diff > 0 ? "+" : ""}
+            {diff} ms
+          </div>
+        )}
+      </td>
+    );
+  }
+  function download() {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob(
+        [
+          JSON.stringify(
+            {
+              version: 1,
+              units: "ms",
+              reference: ref,
+              rows,
+              trace: data.trace,
+            },
+            null,
+            2,
+          ),
+        ],
+        { type: "application/json" },
+      ),
+    );
+    a.download = "RaceHubOS-Froehlichring-Diagnose.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  return (
+    <details
+      className="mt-4 border-t pt-4"
+      onToggle={(e) => {
+        if (e.currentTarget.open) read();
+      }}
+    >
+      <summary className="font-semibold cursor-pointer">
+        Testfahrt-Diagnose · Fröhlichring
+      </summary>
+      <div className="space-y-3 mt-3">
+        <p>
+          Vor der Fahrt starten. Zuerst mit Handregler fahren, anschließend mit
+          virtuellem Fahrer. Die Aufzeichnung läuft beim Seitenwechsel weiter
+          und endet nach 60 Minuten. Die letzten 300 Runden bleiben bis zum
+          Dienstneustart verfügbar.
+        </p>
+        <div className="flex flex-wrap gap-2 items-center">
+          {data && (
+            <button
+              type="button"
+              className={button}
+              disabled={busy}
+              onClick={() => read(data.active ? "stop" : "start")}
+            >
+              {data.active ? "Aufzeichnung stoppen" : "Aufzeichnung starten"}
+            </button>
+          )}
+          <button
+            type="button"
+            className={button}
+            disabled={busy}
+            onClick={() => read()}
+          >
+            Aktualisieren
+          </button>
+          <button
+            type="button"
+            className={button}
+            disabled={!rows.length}
+            onClick={download}
+          >
+            JSON exportieren
+          </button>
+          <button
+            type="button"
+            disabled={busy || !rows.length || data?.active}
+            onClick={() => {
+              if (window.confirm("Alle aufgezeichneten Testfahrten löschen?"))
+                read("clear");
+            }}
+          >
+            Daten löschen
+          </button>
+        </div>
+        <p role="status">
+          {err ||
+            (data &&
+              (data.active
+                ? "Aufzeichnung aktiv · noch ca. " +
+                  Math.ceil(data.seconds / 60) +
+                  " min"
+                : "Aufzeichnung aus") +
+                " · " +
+                rows.length +
+                " Einträge")}
+        </p>
+        <p>
+          Die CU misst die Abschnittszeiten. Gasstufen sind nur bei virtuellen
+          Fahrern verfügbar. K1 zeigt den Zeitpunkt des bestätigten Befehls ab
+          Empfang der Zwischenzeit. Bei gleichem Gas wechselt nur die Zone.
+        </p>
+        {rows.length > 0 && (
+          <>
+            <label>
+              Handregler als Referenz{" "}
+              <select
+                className="bg-background border rounded p-1"
+                value={ref}
+                onChange={(e) => choose(e.target.value)}
+              >
+                <option value="">Alle</option>
+                {[...names].map(([k, n]) => (
+                  <option key={k} value={k}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p>
+              {sample.length
+                ? "Median aus " +
+                  sample.length +
+                  " gültigen Referenzrunden · " +
+                  sec(median("s1")) +
+                  " / " +
+                  sec(median("s2")) +
+                  " · Runde " +
+                  sec(median("lap")) +
+                  " · Positive Abweichung bedeutet langsamer."
+                : "Noch keine gültige Referenzrunde."}
+            </p>
+            <div className="overflow-auto max-h-80">
+              <table className="w-full whitespace-nowrap text-left tabular-nums">
+                <thead>
+                  <tr>
+                    {[
+                      "Fahrer",
+                      "Ziel → Messung",
+                      "Messung → Ziel",
+                      "Runde",
+                      "K1 ab Messung",
+                      "Gasverlauf",
+                    ].map((h) => (
+                      <th className="p-2" key={h}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows
+                    .slice(-40)
+                    .reverse()
+                    .map((r, i) => (
+                      <tr className="border-t" key={r.date + r.slot + i}>
+                        <td className="p-2">
+                          R{r.slot} · {r.name}
+                          <div>
+                            {r.profile
+                              ? "Virtuell · " + r.profile.brake + " %"
+                              : "Handregler"}
+                          </div>
+                          {r.invalid && <b>{r.invalid}</b>}
+                        </td>
+                        {cell(r, "s1")}
+                        {cell(r, "s2")}
+                        {cell(r, "lap")}
+                        <td className="p-2">
+                          {sec(r.k1Ms)}
+                          {r.k1Ms != null && (
+                            <div>
+                              {r.k1Reduced
+                                ? "Gas reduziert"
+                                : "Zone ohne Absenkung"}
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-2">
+                          {r.profile ? (
+                            <details>
+                              <summary className="cursor-pointer">
+                                {r.events
+                                  .filter((e, j) => !j || e.change)
+                                  .map((e) => e.gas)
+                                  .join(" → ") || "–"}
+                              </summary>
+                              {r.events.map((e, j) => (
+                                <div key={j}>
+                                  S{e.sector} +{e.ms} ms · Gas {e.gas} ·{" "}
+                                  {e.zone}
+                                  {e.lane ? " · Weichentaste gedrückt" : ""}
+                                </div>
+                              ))}
+                            </details>
+                          ) : (
+                            "–"
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Letzte 40 Einträge. Referenz aus bis zu fünf gültigen
+              Handreglerrunden. Alle Einträge im Export.
+            </p>
+          </>
+        )}
+      </div>
+    </details>
+  );
+}
