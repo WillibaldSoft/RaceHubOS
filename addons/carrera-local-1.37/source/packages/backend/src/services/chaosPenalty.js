@@ -34,7 +34,7 @@ export function validRules(value) {
     value &&
     Object.keys(phases).every((key) => typeof value[key] === "boolean") &&
     ["off", "lap", "pit"].includes(value.mode) &&
-    ["pit", "fuel"].includes(value.trigger) &&
+    ["pit", "fuel", "separate"].includes(value.trigger) &&
     typeof value.showExtraButton === "boolean" &&
     typeof value.extraEnabled === "boolean" &&
     ["double", "custom"].includes(value.extraMode) &&
@@ -69,6 +69,8 @@ export class ChaosPenalty {
     this.previous = null;
     for (const p of this.cars.values()) {
       p.repair = null;
+      p.ready = false;
+      p.visitFuel = null;
       p.line = null;
       p.retry = true;
     }
@@ -226,6 +228,10 @@ export class ChaosPenalty {
       if (green && p.retry && !p.busy && (!p.after || now >= p.after))
         this.write(p);
       if (p.release || this.rules.mode !== "pit") continue;
+      if (this.rules.trigger === "separate") {
+        this.repairVisit(p, status, prev, now);
+        continue;
+      }
       const inPit = green && status.mode & 4 && status.pit?.[id] === true;
       if (!inPit || now - p.lastSample > 1500) p.repair = null;
       if (inPit) {
@@ -242,6 +248,61 @@ export class ChaosPenalty {
       p.lastSample = now;
     }
   }
+  // The CU owns refuelling. Validate the entire visit before restoring speed.
+  repairVisit(p, status, prev, now) {
+    const id = p.id,
+      pit = status.pit?.[id];
+    const continuous =
+      prev?.start === 0 && prev.mode & 4 && now - p.lastSample <= 1500;
+    p.lastSample = now;
+    if (
+      !continuous ||
+      status.start !== 0 ||
+      !(status.mode & 4) ||
+      typeof pit !== "boolean"
+    ) {
+      p.repair = null;
+      p.ready = false;
+    }
+    if (status.start !== 0 || !(status.mode & 4) || typeof pit !== "boolean")
+      return;
+    if (!pit && !p.visit) return;
+    if (pit) p.visit = true;
+    const valid = (v) => Number.isInteger(v) && v >= 0 && v <= 15;
+    const fuel = status.fuel?.[id],
+      before =
+        p.visitFuel ?? (continuous && prev.mode & 1 ? prev.fuel?.[id] : null);
+    if (!(status.mode & 1)) p.visitFuel = null;
+    else if (valid(fuel)) p.visitFuel = fuel;
+    if (
+      status.mode & 1 &&
+      valid(fuel) &&
+      valid(before) &&
+      fuel > before &&
+      !p.refuelled
+    ) {
+      p.refuelled = true;
+      p.ready = false;
+      p.repair = null;
+      this.monitor.log(
+        "Tankanstieg beim Reparaturstopp – Reparatur erneut erforderlich",
+        id,
+      );
+    }
+    if (!pit) {
+      const completed = p.ready && !p.refuelled;
+      p.visit = false;
+      p.visitFuel = null;
+      p.refuelled = false;
+      p.ready = false;
+      p.repair = null;
+      if (completed) this.release(id);
+      return;
+    }
+    if (p.refuelled) return;
+    p.repair ??= now;
+    p.ready = now - p.repair >= p.seconds * 1000;
+  }
   view() {
     return Array.from(this.cars.values(), (p) => {
       const byLap = this.rules.mode === "lap";
@@ -250,6 +311,10 @@ export class ChaosPenalty {
       let label;
       if (p.error) label = "CU-Fehler · neuer Versuch";
       else if (p.release) label = "Freigabe läuft";
+      else if (p.refuelled) label = "Getankt · Reparatur beim nächsten Stopp";
+      else if (p.ready) label = "Fertig · ohne Tanken ausfahren";
+      else if (p.visit && p.repair != null)
+        label = "Reparatur · " + seconds + " s · nicht tanken";
       else if (byLap)
         label =
           (p.line == null ? "Ab Start/Ziel · " : "Noch ") + p.left + " Rd.";
@@ -270,7 +335,8 @@ export class ChaosPenalty {
         remainingLaps: byLap ? p.left : null,
         remainingSeconds: byLap ? null : seconds,
         waitingForLine: byLap && p.line == null,
-        repairing: !byLap && p.repair != null,
+        separateVisit: Boolean(p.visit),
+        repairing: !byLap && p.repair != null && !p.ready && !p.release,
         pending: Boolean(p.release || p.error),
         label,
       };

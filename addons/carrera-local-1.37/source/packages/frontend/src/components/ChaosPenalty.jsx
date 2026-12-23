@@ -25,7 +25,7 @@ export function DriverPenalty({ controller, compact = false }) {
     return null;
   let text = penalty.label;
   if (!connected) text = "USB getrennt";
-  else if (!penalty.pending) {
+  else if (!penalty.pending && !penalty.separateVisit) {
     if (penalty.remainingLaps != null) {
       const laps = penalty.remainingLaps;
       text = compact
@@ -370,12 +370,25 @@ export function ChaosSettings() {
                       value={rules.trigger}
                       onChange={(e) => change("trigger", e.target.value)}
                     >
+                      <option value="separate">
+                        Automatisch bei Einfahrt · Tanken erst beim nächsten
+                        Stopp
+                      </option>
                       <option value="pit">Bei erkanntem Boxenaufenthalt</option>
                       <option value="fuel">
                         Beim ersten Tankanstieg in der Box
                       </option>
                     </select>
                   </label>
+                  {rules.trigger === "separate" && (
+                    <p>
+                      Bei Einfahrt startet die Reparatur automatisch. Die CU
+                      kann die Weichentaste nicht sperren. Steigt der Tankstand
+                      vor der Ausfahrt, zählt der Stopp nicht. Nach Ablauf der
+                      Reparaturzeit ohne Tanken ausfahren. Erst dann wird die
+                      Geschwindigkeit freigegeben.
+                    </p>
+                  )}
                   {rules.trigger === "fuel" && (
                     <p>
                       Mit der Weichentaste tanken. Bei vollem Tank ist kein

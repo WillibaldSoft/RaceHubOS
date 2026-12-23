@@ -1,3 +1,4 @@
+import { useDevice } from '@/context/DeviceContext'
 import { DriverPenalty } from '@addon/source/packages/frontend/src/components/ChaosPenalty.jsx'
 import { createContext, useContext } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -31,6 +32,7 @@ export function FuelStartHint({ fuel }) {
 
 export default function DriverFuel({ controller, name }) {
   const levels = useContext(DriverFuelContext)
+  const service = useDevice().chaosPenalties?.find(p => p.controller === controller && p.separateVisit)
   const { t } = useTranslation('race')
   const fuel = Number.isInteger(controller) && levels?.[controller]
   if (!fuel) return null
@@ -40,7 +42,7 @@ export default function DriverFuel({ controller, name }) {
   const state = !valid
     ? t('fuel.' + unavailableKey(fuel))
     : inPit
-      ? t('fuel.refuel')
+      ? service?.label || t('fuel.refuel')
       : low
         ? t(raw === 0 ? 'fuel.empty' : 'fuel.low')
         : t('fuel.onTrack')

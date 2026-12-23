@@ -528,3 +528,103 @@ test("hidden button locks the saved surcharge without blocking transfers", async
     assert.equal(p.view()[0].remainingSeconds, extraEnabled ? 20 : 10);
   }
 });
+import { refuellingSound } from "../source/packages/frontend/src/lib/refuellingSound.mjs";
+test("separate repair starts on entry at full fuel and restores only at exit", async () => {
+  const { p, trigger, status, writes } = setup({
+    mode: "pit",
+    trigger: "separate",
+    repairSeconds: 2,
+  });
+  await trigger();
+  status(0, false, 15);
+  await flush();
+  status(0, true, 15);
+  assert.ok(p.view()[0].repairing);
+  status(0, true, 15, 1000);
+  status(0, true, 15, 1000);
+  assert.match(p.view()[0].label, /Fertig/);
+  assert.equal(writes.length, 1);
+  status(0, false, 15);
+  await flush();
+  assert.deepEqual(writes, [
+    [0, 4],
+    [0, 8],
+  ]);
+  assert.deepEqual(p.view(), []);
+  status(0, true, 12);
+  status(0, true, 13);
+  assert.deepEqual(p.view(), []);
+});
+test("fuel rise during repair, after countdown or at exit requires a fresh visit", async () => {
+  for (const when of ["entry", "repair", "ready", "exit"]) {
+    const { p, status, writes, trigger } = setup({
+      mode: "pit",
+      trigger: "separate",
+      repairSeconds: 1,
+    });
+    await trigger();
+    status();
+    await flush();
+    let fuel = when === "entry" ? 2 : 1;
+    status(0, true, fuel);
+    if (when === "repair") fuel++;
+    status(0, true, fuel, 1000);
+    if (when === "ready") fuel++;
+    status(0, true, fuel);
+    if (when !== "exit") assert.match(p.view()[0].label, /Getankt/);
+    if (when === "exit") fuel++;
+    status(0, false, fuel);
+    await flush();
+    assert.equal(writes.length, 1);
+    assert.equal(p.view()[0].remainingSeconds, 1);
+    status(0, true, fuel);
+    status(0, true, fuel, 1000);
+    status(0, false, fuel);
+    await flush();
+    assert.deepEqual(p.view(), []);
+  }
+});
+test("a short visit or signal gap does not complete repair", async () => {
+  const { p, status, trigger } = setup({
+    mode: "pit",
+    trigger: "separate",
+    repairSeconds: 2,
+  });
+  await trigger();
+  status();
+  await flush();
+  status(0, true);
+  status(0, false);
+  status(0, true);
+  status(0, true, 1, 3000);
+  assert.equal(p.view()[0].remainingSeconds, 2);
+  status(0, false);
+  assert.equal(p.view().length, 1);
+});
+test("one wrench cue per repair even with full tank, no second cue on violation", () => {
+  let state = {};
+  function cue(repairing, separateVisit, raw, now) {
+    const r = refuellingSound(state, {
+      running: true,
+      controllers: [0],
+      sessionId: 1,
+      now,
+      device: {
+        connected: true,
+        socketConnected: true,
+        lastStatusAt: now,
+        cuStatus: { mode: 5, pit: [separateVisit], fuel: [raw] },
+        chaosPenalties: [
+          { controller: 0, sessionId: 1, repairing, separateVisit },
+        ],
+      },
+    });
+    state = r.state;
+    return r.fire;
+  }
+  assert.equal(cue(true, true, 15, 100), true);
+  assert.equal(cue(true, true, 15, 200), false);
+  assert.equal(cue(false, false, 9, 300), false);
+  assert.equal(cue(true, true, 9, 400), true);
+  assert.equal(cue(false, true, 10, 500), false);
+});
