@@ -308,6 +308,7 @@ export function DeviceProvider({ children }) {
 
   const value = {
     // State
+    raceEvents: device.raceEvents,
     chaosPenalties: device.chaosPenalties || [],
     chaosChoice: device.chaosChoice,
     chaosWarning: device.chaosWarning,

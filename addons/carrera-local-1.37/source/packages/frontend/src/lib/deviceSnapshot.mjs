@@ -29,6 +29,7 @@ export function applyDeviceSnapshot(previous, message, receivedAt) {
       : null
   return {
     connected: message.connected,
+    raceEvents: message.raceEvents || null,
     chaosPenalties: message.chaosPenalties || [],
     chaosChoice: message.chaosChoice || null,
     chaosWarning: message.chaosWarning || null,

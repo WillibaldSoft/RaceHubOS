@@ -1,3 +1,4 @@
+import {DriverPause} from '../VirtualDrivers.jsx'
 import { useDevice } from '@/context/DeviceContext'
 import { DriverPenalty } from '@addon/source/packages/frontend/src/components/ChaosPenalty.jsx'
 import { createContext, useContext } from 'react'
@@ -35,7 +36,7 @@ export default function DriverFuel({ controller, name }) {
   const service = useDevice().chaosPenalties?.find(p => p.controller === controller && p.separateVisit)
   const { t } = useTranslation('race')
   const fuel = Number.isInteger(controller) && levels?.[controller]
-  if (!fuel) return null
+  if (!fuel) return <DriverPause controller={controller} />
   const { available, enabled, raw, inPit, low, mode } = fuel
   const valid = available && enabled
   const reading = valid ? t('fuel.value', { value: raw }) : t('fuel.noData')
@@ -89,6 +90,7 @@ export default function DriverFuel({ controller, name }) {
         )}
       </div>
       <DriverPenalty controller={controller} />
+      <DriverPause controller={controller} />
     </>
   )
 }

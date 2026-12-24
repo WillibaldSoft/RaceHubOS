@@ -1,3 +1,6 @@
+import { EventBoard } from "@addon/source/packages/frontend/src/components/RaceEvents.jsx";
+import PhoneLinks from "@addon/source/packages/frontend/src/components/PhoneLinks.jsx";
+import {DriverBar} from "@addon/source/packages/frontend/src/components/VirtualDrivers.jsx";
 import { useRef, useState } from "react";
 import {
   tx,
@@ -250,6 +253,13 @@ export default function SessionSection({
         onSaveConfig={onSaveConfig}
       />
 
+      {(state.isActive || state.isPaused || state.isFinishing) && (
+        <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
+          <DriverBar session={session.id} />
+          <PhoneLinks key={session.id} session={session.id} />
+          <EventBoard session={session.id}/>
+        </div>
+      )}
       {controlsAtTop && actions}
 
       {canEdit && (

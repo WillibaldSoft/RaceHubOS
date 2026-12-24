@@ -332,6 +332,7 @@ export class VirtualDrivers {
       autoReady: this.autoReady(),
       resumePending: this.canResume() && !this.log.active,
       nonce: this.nonce,
+      pauseRevision: this.run?.pauseRevision ?? 0,
       active: this.active,
       session: this.s?.activeSessionId,
       track: this.s?.virtualTrack?.name,
@@ -349,6 +350,8 @@ export class VirtualDrivers {
         .map((c) => ({
           id: c.id,
           name: c.name,
+          paused: c.pausedAt != null,
+          pausePending: !!c.pausePending,
           gas: this.run ? c.gas : 0,
           zone: c.zone,
           target: c.target,
@@ -447,7 +450,12 @@ export class VirtualDrivers {
         this.at == null
       )
         throw Error("Keine aktuelle CU-Meldung.");
+      // A CU interruption must not implicitly resume a deliberately parked car.
+      const parked = this.canResume() ? this.interrupted.cars : [];
       this.cars = roster.map((c) => ({
+        pausedAt: parked.some((old) => old.id === c.id && old.pausedAt != null)
+          ? this.clock()
+          : null,
         ...c,
         limit: c.cfg.mode === "adaptive" ? c.cfg.curve : c.cfg.straight,
         times: { 1: [], 2: [] },
@@ -469,6 +477,7 @@ export class VirtualDrivers {
         cu,
         generation,
         owner: randomUUID(),
+        pauseRevision: 0,
         normalSwitches: normalSwitches === true,
         beat: this.clock(),
         automatic,
@@ -498,6 +507,70 @@ export class VirtualDrivers {
     else if (r.waiting && now - r.created > 60000)
       this.stop("Startzeit überschritten");
     return this.run === r;
+  }
+  pauseFromPhone(session) {
+    // Only the desktop owner can resume or renew the driving lease.
+    this.setPaused({
+      session,
+      owner: this.run?.owner,
+      id: null,
+      paused: true,
+      revision: this.run?.pauseRevision,
+    });
+  }
+  setPaused({ session, owner, id, paused, revision }) {
+    const r = this.run;
+    if (
+      !r ||
+      r.pauseRevision !== revision ||
+      r.owner !== owner ||
+      r.session !== session ||
+      r.waiting ||
+      typeof paused !== "boolean" ||
+      (id !== null && !int(id, 0, 5)) ||
+      this.needsRecovery ||
+      !this.guard() ||
+      this.sync.cuStatus?.start !== 0
+    )
+      throw Error("Fahrsteuerung nicht verfügbar. Sitzung und CU prüfen.");
+    const roster = this.roster();
+    const cars = this.cars.filter(
+      (c) =>
+        c.cfg.mode !== "human" &&
+        (id === null || id === c.id) &&
+        roster.some(
+          (d) => d.id === c.id && d.driverId === c.driverId && !d.done,
+        ),
+    );
+    if (!cars.length) throw Error("Kein aktiver virtueller Fahrer.");
+    const now = this.clock();
+    if (!paused && cars.some((c) => c.pausePending))
+      throw Error("Rückmeldung der CU abwarten.");
+    r.pauseRevision++;
+    for (const c of cars) {
+      if ((c.pausedAt != null) === paused) continue;
+      c.changeLane = c.lane = c.paceReady = false;
+      c.dirty = true;
+      c.line = null;
+      if (paused) {
+        c.pausedAt = now;
+        c.pausePending = true;
+        c.gas = 0;
+        c.zone = "Fahrpause";
+      } else {
+        const delay = now - c.pausedAt;
+        c.pausedAt = null;
+        // Keep the learned sector times, never learn the time spent parked.
+        c.at += delay;
+        c.resumedAt = now;
+        c.resync = true;
+        c.zone = "Weiterfahrt bis zum Sensor";
+        if (c.tank) {
+          for (const k of ["at", "progress", "exit"])
+            if (Number.isFinite(c.tank[k])) c.tank[k] += delay;
+        }
+      }
+    }
   }
   heartbeat(owner) {
     if (this.run && owner === this.run.owner && this.guard())
@@ -733,7 +806,15 @@ export class VirtualDrivers {
         c.gas = 0;
         continue;
       }
-      if (now - c.at > 20000)
+      if (c.pausedAt != null) {
+        // Leave this pair neutral. Gas 0 + lane would start refuelling.
+        any = true;
+        c.gas = 0;
+        c.lane = false;
+        c.zone = "Fahrpause";
+        continue;
+      }
+      if (now - (c.resumedAt ?? c.at) > 20000)
         return this.stop("Regler " + (c.id + 1) + " · 20 s ohne Sensor");
       any = true;
       [c.gas, c.zone] = profile(c, now);
@@ -820,6 +901,13 @@ export class VirtualDrivers {
         c.zone = "Bremskraft zurückstellen";
         brakes.push([c.id, 0]);
       }
+      if (c.resumedAt != null) {
+        c.gas = Math.min(8, c.cfg.curve, c.gas);
+        if (!c.tank && !held) {
+          c.lane = false;
+          c.zone = "Weiterfahrt bis zum Sensor";
+        }
+      }
       const pos = 1 + c.id * 2;
       frame =
         frame.slice(0, pos) +
@@ -834,6 +922,7 @@ export class VirtualDrivers {
           .filter((c) => c.gas > 0 || c.lane)
           .map(({ id, gas, zone, lane }) => ({ id, gas, zone, lane }))
       : null;
+    const parked = this.cars.filter((c) => c.pausePending);
     let sentAt;
     r.cu
       .controllerFrame(frame, () => {
@@ -849,6 +938,7 @@ export class VirtualDrivers {
         return true;
       })
       .then(async () => {
+        if (this.run === r) for (const c of parked) c.pausePending = false;
         if (commands && this.run === r) this.log.command(commands, sentAt);
         for (const [id, level] of brakes) {
           if (this.run !== r) return;
@@ -894,11 +984,17 @@ export class VirtualDrivers {
     )
       return;
     const c = this.cars.find((c) => c.id === controller);
-    if (!c || timestamp === c.last) return;
+    if (!c || c.pausedAt != null || timestamp === c.last) return;
     const now = this.clock(),
       dt = timestamp - c.last;
     // A short echo is not another crossing. Keep the original time and watchdog.
     if (c.sector === sector && dt > 0 && dt < 250) return;
+    if (c.resumedAt != null) {
+      c.resumedAt = null;
+      c.sector = null;
+      c.last = null;
+      c.pitSplit = null;
+    }
     if (c.pitAttempt && c.sector === 2 && sector === 2 && dt > 0)
       return this.stop(
         "Boxendurchfahrt ohne Zielsignal · Zwischenzeit erreicht",

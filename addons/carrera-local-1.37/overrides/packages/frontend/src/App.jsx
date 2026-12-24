@@ -29,10 +29,9 @@ function App() {
                     <RaceAlertsProvider>
                       <RaceSounds />
                       <RaceStartSound />
-                      <DriverControl />
                       <ChaosControl />
                       <ChaosNotice />
-                      <AppRoutes />
+                      <DriverControl><AppRoutes /></DriverControl>
                     </RaceAlertsProvider>
                   </FeatureProvider>
                 </TooltipProvider>

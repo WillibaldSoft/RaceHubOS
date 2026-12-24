@@ -1,3 +1,5 @@
+import {eventsRouter} from "@addon/source/packages/backend/src/routes/raceEvents.js";
+import {phoneRouter} from "./phone/index.js";
 import {driversRouter} from "@addon/source/packages/backend/src/routes/virtualDrivers.js";
 import { virtualControllerRouter } from "@addon/source/packages/backend/src/routes/virtualController.js";
 import { chaosRouter } from "@addon/source/packages/backend/src/routes/chaosPenalty.js";
@@ -17,6 +19,8 @@ export default async function register(ctx) {
   if (ctx.version !== "1.37.0")
     throw new Error("Diese Migration ist nur gegen RaceHubOS 1.37.0 geprüft.");
   ctx.app.use("/api/virtual-drivers",await driversRouter(ctx.services.sync));
+  ctx.app.use("/api/race-events", await eventsRouter(ctx.services));
+  ctx.app.use("/api/fahrer", phoneRouter(ctx.services));
   ctx.app.use("/api/virtual-controller",virtualControllerRouter(ctx.services.sync));
   ctx.app.use("/api/chaos-penalty", await chaosRouter(ctx));
   ctx.app.use("/api/catalog", catalog);

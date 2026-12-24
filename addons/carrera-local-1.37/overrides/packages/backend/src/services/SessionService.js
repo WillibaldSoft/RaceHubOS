@@ -372,6 +372,7 @@ export class SessionService extends EventEmitter {
     }
 
     const checkRelease = () => {
+      if (this.syncService?.raceEvents?.saving) throw Error("Ereignisse werden gespeichert.");
       if (this.cockpitBusy) throw Error("Cockpit-XP verarbeitet noch Daten.");
       if (this.syncService?.bots?.needsRecovery)
         throw Error("Vor dem Start unter Virtuelle Fahrer die Reglerrückgabe und das Bremsprofil prüfen.");
@@ -482,6 +483,7 @@ export class SessionService extends EventEmitter {
     await this.syncService?.reset();
     this.stopHeartbeat();
 
+    this.syncService?.raceEvents?.reset();
     // Keep sessionDrivers for leaderboard queries until new session loads
     if (this.previousPositions) {
       this.previousPositions.clear();

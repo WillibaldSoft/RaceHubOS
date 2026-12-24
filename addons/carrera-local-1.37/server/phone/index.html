@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#10141a" />
+    <title>RaceHubOS · Fahrer</title>
+    <link rel="stylesheet" href="/api/fahrer/screen.css" />
+    <script defer src="/api/fahrer/screen.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <b>RaceHub<span>OS</span></b
+        ><small id="live" role="status">Verbinde …</small>
+      </header>
+      <section id="screen" hidden>
+        <div class="between">
+          <div>
+            <h1 id="name"></h1>
+            <div id="car"></div>
+          </div>
+          <b id="reg"></b>
+        </div>
+        <div class="between strip"><b id="phase"></b><b id="clock"></b></div>
+        <div id="penalty" hidden></div>
+        <section id="event" hidden>
+          <div class="between">
+            <b id="weather"></b><span id="tyres"></span>
+          </div>
+          <strong id="issue"></strong>
+          <p id="job"></p>
+          <div id="actions"></div>
+          <small id="feedback" role="status"></small>
+        </section>
+        <div class="grid top">
+          <div>Position<strong id="position"></strong></div>
+          <div>Runden<strong id="laps"></strong></div>
+        </div>
+        <div class="grid">
+          <div>Letzte Runde<b id="last"></b></div>
+          <div>Bestzeit<b id="best"></b></div>
+          <div>Zwischenzeit<b id="s1"></b></div>
+          <div>Sektor 2<b id="s2"></b></div>
+          <div>Zur Spitze<b id="gap"></b></div>
+          <div>Zum Vordermann<b id="interval"></b></div>
+        </div>
+        <div class="tank">
+          <div class="between"><b id="fuel"></b><span id="pit"></span></div>
+          <meter
+            id="meter"
+            min="0"
+            max="15"
+            low="4"
+            high="6"
+            optimum="15"
+          ></meter>
+        </div>
+        <p id="virtual" hidden></p>
+        <div class="grid">
+          <div>Ø Runde<b id="average"></b></div>
+          <div>Sitzungsbestzeit<b id="record"></b></div>
+        </div>
+        <h2>Letzte Runden</h2>
+        <ol id="recent"></ol>
+      </section>
+    </main>
+    <footer>
+      <button id="stop" disabled>Virtuelle Fahrer stoppen</button>
+      <div id="notice" role="status">
+        Nur virtuelle Fahrzeuge · Rennzeit läuft weiter
+      </div>
+    </footer>
+  </body>
+</html>

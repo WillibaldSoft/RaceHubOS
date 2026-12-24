@@ -3,6 +3,12 @@
 > [!WARNING]
 > **Versuch – noch nicht stabil · Experimental, unstable build**
 >
+> Virtuelle Fahrer lassen sich einzeln oder gemeinsam am Rennrechner anhalten und fortsetzen (Taste V für alle). Ihre Handregler müssen ausgeschaltet bleiben. Der Handystopp pausiert nur die virtuellen Fahrer und ersetzt keinen CU-Stopp.
+>
+> Im laufenden Rennen am Rennrechner über localhost „Fahrer-Handys“ öffnen und je Fahrer den passenden QR-Code scannen. Nur im vertrauenswürdigen WLAN nutzen. Weiterfahrt am Rennrechner freigeben.
+>
+> „Zufällige Rennereignisse“ sind standardmäßig aus. Bei Regen, Motorproblemen oder Reifenschäden wählen menschliche Fahrer die Arbeit auf dem Handy und halten in der Box an. Die CU erkennt die Boxenbelegung, keinen Stillstand. Die neuen Abläufe wurden simuliert. Der gemeinsame Praxistest mit Handys und Fahrzeugen steht aus.
+>
 > Dieser Integrationszweig für RaceHubOS 1.37 kombiniert virtuelle Fahrer am Fröhlichring, USB-Steuerung, Boxenbremse, automatisches Tanken und Chaos-Strafen mit Boxenreparatur. Die gemeinsame Fahrprüfung mit zwei Tankplätzen steht noch aus. Nur unter Aufsicht testen und den CU-Stopp erreichbar halten.
 >
 > Bei deaktivierter Belegungsprüfung den zweiten Tankplatz für virtuelle Fahrer frei halten. Die CU meldet keinen einzelnen Stellplatz. [Hinweise zum Fahrversuch](addons/carrera-local-1.37/VERSUCH-VIRTUELLE-FAHRER.md)

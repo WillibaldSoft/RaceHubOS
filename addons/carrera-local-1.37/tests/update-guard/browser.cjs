@@ -195,7 +195,81 @@ async function api(q) {
   assert.equal(await p.evaluate(() => window.calls.connect), 1);
   assert.equal(await p.evaluate(() => window.calls.start), 2);
   ok("session-connect-picker");
+  const virtualState={session:"grid",active:false,autoReady:true,usb:true,nonce:"grid",
+    pauseRevision:0,roster:["Andi","Fritz","Dom"].map((name,id)=>({name,id})),
+    slots:[{mode:"human"},{mode:"track"},{mode:"track"}],
+    cars:[{id:1,name:"Fritz",paused:false},{id:2,name:"Dom",paused:false}]};
+  const mockDrivers=async route=>{
+    const cmd=route.request().postDataJSON()||{};
+    if(cmd.action==="auto"){virtualState.autoReady=false;virtualState.active=true;}
+    if(cmd.action==="pause"){
+      assert.equal(cmd.owner,"desk");
+      assert.equal(cmd.revision,virtualState.pauseRevision++);
+      for(const car of virtualState.cars)if(cmd.id===null || cmd.id===car.id) car.paused=cmd.paused;
+    }
+    await route.fulfill({json:{...virtualState,owner:cmd.action==="auto"?"desk":undefined}});
+  };
+  await p.route("**/api/virtual-drivers",mockDrivers);
+  await p.evaluate(()=>window.renderCase("virtual"));
+  const buttonFor=name=>p.getByRole("button",{name,exact:true});
+  await buttonFor("Pause · Fritz").click();
+  await buttonFor("Weiterfahren · Fritz").waitFor();
+  assert.equal(await buttonFor("Pause · Andi").count(),0);
+  assert(await buttonFor("Pause · Dom").isVisible());
+  assert.equal(await p.locator("aside.fixed").count(),0);
+  await p.getByRole("button",{name:/Alle pausieren/}).click();
+  await buttonFor("Weiterfahren · Dom").waitFor();
+  await p.getByLabel("Testeingabe").press("v");
+  assert(await buttonFor("Weiterfahren · Dom").isVisible());
+  await p.getByLabel("Testeingabe").blur();
+  await p.keyboard.press("v");
+  await buttonFor("Pause · Fritz").waitFor();
+  await buttonFor("Pause · Dom").waitFor();
+  await p.keyboard.press("v");
+  await buttonFor("Weiterfahren · Fritz").waitFor();
+  await buttonFor("Weiterfahren · Fritz").click();
+  await buttonFor("Pause · Fritz").waitFor();
+  assert(await buttonFor("Weiterfahren · Dom").isVisible());
+  ok("virtual-individual-all-key");
   await p.evaluate(() => window.renderCase("analysis"));
+  await p.getByTestId("lap-analysis").waitFor();
+  await p.unroute("**/api/virtual-drivers",mockDrivers);
+  const handset=await browser.newPage({viewport:{width:360,height:740},hasTouch:true});
+  let stops=0;
+  const one={name:"Anna Test",car:"Porsche",controller:2,phase:"race",light:0,position:2,count:4,
+    laps:13,best:8634,last:9150,fuel:4,elapsed:132000,penalty:"Noch 2 Rd.",recent:[{number:13,time:9150}],stop:"ready"};
+  one.event={rain:true,rainLeft:80,tyres:"Trockenreifen",limit:7,base:10,options:[{key:"wet",label:"Regenreifen",seconds:6}]};
+  await handset.route("**/api/fahrer/service/wet",async route=>{
+    assert.equal(route.request().method(),"POST");
+    assert.equal(route.request().headers()["x-fahrer"],"one");
+    one.event.task="wet";one.event.remaining=6;
+    await route.fulfill({json:one});
+  });
+  const handRequest=async route=>{
+    assert.equal(route.request().headers()["x-fahrer"],"one");
+    if(route.request().method()==="POST"){stops++;one.stop="paused";}
+    await route.fulfill({json:one});
+  };
+  await handset.route("**/api/fahrer/live",handRequest);
+  await handset.route("**/api/fahrer/stop",handRequest);
+  await handset.goto(process.env.GUARD_BASE_URL+"/api/fahrer/#one");
+  await handset.getByText("Anna Test",{exact:true}).waitFor({timeout:5000});
+  assert.equal(await handset.locator("#best").textContent(),"8,634 s");
+  assert.equal(await handset.locator("#penalty").textContent(),"Noch 2 Rd.");
+  assert(await handset.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await handset.screenshot({path:path.join(out,"phone.png")});
+  await handset.getByRole("button",{name:/Regenreifen/}).tap();
+  await handset.getByText(/Box anfahren/).waitFor({timeout:4000});
+  one.event.working=true;
+  await handset.getByText(/stehen bleiben/).waitFor({timeout:4000});
+  ok("phone-service-choice");
+  await handset.locator("#stop").tap();
+  await handset.getByText("Virtuelle Fahrer pausiert",{exact:true}).waitFor({timeout:4000});
+  assert.equal(stops,1);
+  assert(await handset.locator("#stop").isDisabled());
+  await handset.close();
+  ok("phone-driver-stop");
+
   const analysis = p.getByTestId("lap-analysis");
   await analysis.waitFor();
   assert.equal(await analysis.getByTestId("analysis-line").count(), 2);
@@ -320,6 +394,17 @@ async function api(q) {
   await p.getByText(/USB verbunden · Inaktiv/).waitFor();
   await controlSummary.click();
   ok("virtual-controller");
+  const eventPanel=p.locator("summary").filter({hasText:"Zufällige Rennereignisse"});
+  await eventPanel.click();
+  const enabledEvents=p.getByLabel("Zufällige Ereignisse aktivieren");
+  await enabledEvents.waitFor();
+  assert(!(await enabledEvents.isChecked()));
+  await enabledEvents.check();
+  await p.getByLabel("Motorreparatur (s)").fill("12");
+  await p.getByRole("button",{name:"Ereignisse speichern"}).click();
+  await p.getByText("Ereignisse gespeichert.").waitFor();
+  await eventPanel.click();
+  ok("race-events-settings");
   const driverPanel=p.locator("summary").filter({hasText:"Virtuelle Fahrer"});
   await driverPanel.click();
   await p.getByLabel("Neuer virtueller Fahrer").fill("Testpilot "+Date.now());
@@ -443,6 +528,7 @@ async function api(q) {
     return result;
   };
   const settingsSnapshot = async () => ({
+    events: await callApi("race-events"),
     rules: await callApi("chaos-penalty"),
     sectors: (await callApi("sector-timing")).data.enabled,
     config: (await callApi("virtual-drivers/profiles")).profiles.find(d => d.id === pilotId).config,
@@ -463,11 +549,14 @@ async function api(q) {
   const original = await settingsSnapshot();
   const archive = await callApi("data/backup", "POST", {});
   const backup = await callApi("data/download/" + archive.id);
+  assert.equal(original.events.repairSeconds,12);
   const changed = {
+    events:{...original.events,enabled:false},
     rules: { ...original.rules, race: !original.rules.race },
     sectors: !original.sectors,
     config: { ...original.config, checkPitOccupancy: true, fuelAt: original.config.fuelAt === 4 ? 5 : 4 },
   };
+  await callApi("race-events","PUT",changed.events);
   await callApi("chaos-penalty", "PUT", changed.rules);
   await callApi("sector-timing", "PUT", { enabled: changed.sectors });
   await callApi("virtual-drivers/profiles", "PUT", { driverId: pilotId, config: changed.config });

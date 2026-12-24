@@ -1,3 +1,7 @@
+import {
+  defaults as eventDefaults,
+  parseEvents,
+} from "../services/raceEvents.js";
 import { randomUUID } from "node:crypto";
 import { defaults, loadRules } from "../services/chaosPenalty.js";
 import { defaults as slots, validate } from "../services/virtualDrivers.js";
@@ -30,12 +34,24 @@ export function preparePreferences(backup) {
     }
     profiles.set(id, profile);
   }
-  return { rules, sectors, profiles };
+  return {
+    rules,
+    sectors,
+    profiles,
+    events: parseEvents(read("raceEvents:v1", eventDefaults)),
+  };
 }
 
-export function applyPreferences(session, { rules, sectors, profiles }) {
+export function applyPreferences(
+  session,
+  { rules, sectors, profiles, events },
+) {
   const sync = session.syncService;
   sync.chaos.rules = rules;
+  if (sync.raceEvents) {
+    sync.raceEvents.reset();
+    sync.raceEvents.rules = events;
+  }
   const bots = sync.bots;
   bots.profiles = profiles;
   bots.cars = [];

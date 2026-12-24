@@ -466,8 +466,8 @@ export class ControlUnit extends EventEmitter {
    * @param {number} address - Adresse du contrôleur (0-7)
    * @param {number} value - Valeur de vitesse (0-15)
    */
-  async setSpeed(address, value) {
-    const result = await this.setword(0, address, value, 2);
+  async setSpeed(address, value, guard) {
+    const result = await this.setword(0, address, value, 2, guard);
     this.speedLevels.set(Number(address), Number(value));
     return result;
   }

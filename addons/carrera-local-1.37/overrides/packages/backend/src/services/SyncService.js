@@ -219,11 +219,13 @@ export class SyncService {
     this.virtualController?.status(status);
     this.bots?.status(status);
     this.chaos?.status(status);
+    this.raceEvents?.status(status);
     this.lastStatusAt = Date.now();
     this.revision++;
     const snapshot = this.getDeviceSnapshot();
     const signature = JSON.stringify([
       status,
+      snapshot.raceEvents,
       snapshot.chaosPenalties,
       snapshot.chaosChoice,
       snapshot.chaosWarning,
@@ -490,6 +492,7 @@ export class SyncService {
           ? "SIMULATOR"
           : this.source.address || null
         : null,
+      raceEvents: this.raceEvents?.summary() || null,
       chaosPenalties: this.chaos?.view() || [],
       chaosChoice: this.chaos?.monitor.manual() || null,
       chaosWarning: this.chaos?.monitor.warning || null,

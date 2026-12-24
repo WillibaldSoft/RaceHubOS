@@ -139,7 +139,8 @@ export class ChaosPenalty {
     p.busy = true;
     p.retry = false;
     const cu = this.sync.source;
-    cu.setSpeed(p.id, restoring ? p.original : p.limit)
+    const requested = restoring ? p.original : p.limit;
+    cu.setSpeed(p.id, this.sync.raceEvents?.cap(p.id, requested) ?? requested)
       .then(() => {
         p.error = false;
         if (restoring && this.cars.get(p.id) === p && !p.retry)
@@ -180,6 +181,7 @@ export class ChaosPenalty {
     if (driver) {
       const original =
         this.cars.get(id)?.original ??
+        this.sync.raceEvents?.original(id) ??
         cu.speedLevels?.get(id) ??
         Math.max(
           1,

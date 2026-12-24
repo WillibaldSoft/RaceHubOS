@@ -257,6 +257,9 @@ export async function driversRouter(sync) {
         case "arm":
           owner = await drivers.arm(req.body);
           break;
+        case "pause":
+          drivers.setPaused(req.body);
+          break;
         case "beat":
           drivers.heartbeat(req.body.owner);
           break;

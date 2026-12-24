@@ -1183,3 +1183,91 @@ test("Zweiter Tankplatz bei früher und später Belegung durch einen Handregler"
     await b.stop("Ende");
   }
 });
+test("Einzelfahrpause, Handystopp und Weiterfahrt bis zum Sensor", async () => {
+  const { b, arm, tick, sent, sync } = setup();
+  Object.assign(b.profiles.get("0"), { curve: 10, straight: 14, k1: 8 });
+  const owner = await arm();
+  const change = (id, paused, revision = b.view().pauseRevision) =>
+    b.setPaused({ owner, session: "s", id, paused, revision });
+  const next = async (dt = 80) => {
+    tick(dt);
+    await settled();
+  };
+  await next();
+  const first = sent.at(-1);
+  assert.notEqual(first.slice(1, 3), "00");
+  assert.notEqual(first.slice(11), "00");
+  assert.throws(() => change(1, true));
+  assert.throws(() =>
+    b.setPaused({
+      session: "s",
+      owner: "falsch",
+      id: 0,
+      paused: true,
+      revision: 0,
+    }),
+  );
+  change(0, true);
+  assert.throws(() => change(0, false));
+  await next();
+  assert.equal(sent.at(-1), "C0000000000" + first.slice(11));
+  assert.equal(b.view().cars[0].pausePending, false);
+  assert.equal(sync.sessionService.sessionStatus, "active");
+  b.pauseFromPhone("s");
+  await next();
+  assert.equal(sent.at(-1), "C000000000000");
+  assert.throws(() => change(null, false, 1));
+  for (let n = 0; n < 50; n++) {
+    b.heartbeat(owner);
+    await next(450);
+  }
+  assert(b.active);
+  assert.equal(sent.at(-1), "C000000000000");
+  b.timer({ controller: 0, sector: 2, timestamp: 1000 });
+  assert.equal(b.cars[0].sector, undefined);
+  change(null, false);
+  await next();
+  assert.equal(sent.at(-1).slice(1, 3), "80");
+  assert.equal(sent.at(-1).slice(3, 5), "00");
+  assert.notEqual(sent.at(-1).slice(11), "00");
+  b.timer({ controller: 0, sector: 1, timestamp: 40000 });
+  assert(!b.cars[0].resync);
+  assert.deepEqual(b.cars[0].laps, []);
+  await b.stop("Ende");
+  await assert.rejects(async () => b.pauseFromPhone("s"));
+});
+test("Fahrpause ersetzt weder USB-Wächter noch ESC und übersteht Chaos", async () => {
+  const { b, arm, tick, sync } = setup();
+  await arm();
+  tick(80);
+  await settled();
+  b.pauseFromPhone("s");
+  tick(80);
+  await settled();
+  sync.cuStatus.start = 1;
+  tick(80);
+  await settled();
+  sync.cuStatus.start = 2;
+  tick(80);
+  await b.arm({ session: "s", nonce: b.nonce }, true);
+  sync.cuStatus.start = 7;
+  tick(80);
+  sync.cuStatus.start = 0;
+  tick(80);
+  await settled();
+  assert(b.view().cars.every((c) => c.paused));
+  await b.stopDrive("ESC");
+  assert(!b.active);
+  assert.throws(() => b.pauseFromPhone("s"));
+});
+test("Handy erneuert nicht den Kontakt zum Bedienfenster", async () => {
+  const { b, arm, tick } = setup();
+  await arm();
+  for (let i = 0; i < 6; i++) {
+    tick(400);
+    await settled();
+    if (b.active) b.pauseFromPhone("s");
+  }
+  assert(!b.active);
+  assert.match(b.reason, /Bedienfenster/);
+});

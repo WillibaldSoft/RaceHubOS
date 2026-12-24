@@ -1,3 +1,6 @@
+import { DriverControl, DriverBar } from "../../../addons/carrera-local/source/packages/frontend/src/components/VirtualDrivers.jsx";
+import DriverFuel from "../../../addons/carrera-local/source/packages/frontend/src/components/race/FuelPanel.jsx";
+import PhoneLinks from "../../../addons/carrera-local/source/packages/frontend/src/components/PhoneLinks.jsx";
 import { AppProvider } from "./context/AppContext";
 import LapAnalysis from "./components/lapAnalysis/LapAnalysis";
 import React, { useState } from "react";
@@ -81,6 +84,20 @@ function Harness() {
       </>
     );
   }
+  if (mode === "virtual") return (
+    <DeviceContext.Provider value={{connected:true}}>
+      <SessionContext.Provider value={{session:{id:"grid",status:"active"}}}>
+        <DriverControl>
+          <DriverBar session="grid"/>
+          <DriverFuel controller={0} name="Andi"/>
+          <DriverFuel controller={1} name="Fritz"/>
+          <DriverFuel controller={2} name="Dom"/>
+          <input aria-label="Testeingabe"/>
+          <PhoneLinks session="grid"/>
+        </DriverControl>
+      </SessionContext.Provider>
+    </DeviceContext.Provider>
+  );
   const finished = mode === "reset";
   const session = {
     id: "test",

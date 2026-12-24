@@ -1,3 +1,4 @@
+import { EventSettings } from "@addon/source/packages/frontend/src/components/RaceEvents.jsx";
 import {DriverSettings} from "@addon/source/packages/frontend/src/components/VirtualDrivers.jsx";
 import VirtualController from "@addon/source/packages/frontend/src/components/VirtualController.jsx";
 import { ChaosSettings } from "@addon/source/packages/frontend/src/components/ChaosPenalty.jsx";
@@ -60,6 +61,7 @@ export default function Settings() {
         <div className="space-y-4">
           <ConnectionPanel />
           <ChaosSettings />
+          <EventSettings />
           <ChaosDiagnosis />
           <DriverSettings />
           <VirtualController />

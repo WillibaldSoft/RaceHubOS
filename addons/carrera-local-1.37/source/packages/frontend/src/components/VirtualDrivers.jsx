@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useSession } from "@/context/SessionContext";
 const url = (import.meta.env.VITE_API_URL || "") + "/api/virtual-drivers";
 async function request(body, path = "") {
@@ -604,13 +604,183 @@ export function DriverSettings({ standalone = false }) {
     </details>
   );
 }
-export function DriverControl() {
+const Controls = createContext(null);
+export function DriverControl({ children }) {
   const { session } = useSession();
-  return session?.id && ["active", "finishing"].includes(session.status) ? (
-    <Panel key={session.id} session={session.id} />
-  ) : null;
+  const [panel, publish] = useState(null);
+  const active =
+    session?.id && ["active", "finishing"].includes(session.status);
+  return (
+    <Controls.Provider
+      value={active && panel?.data?.session === session.id ? panel : null}
+    >
+      {active && (
+        <Panel key={session.id} session={session.id} publish={publish} />
+      )}
+      {children}
+    </Controls.Provider>
+  );
 }
-function Panel({ session }) {
+
+export function DriverPause({ controller }) {
+  const panel = useContext(Controls);
+  const car = panel?.bots.find((c) => c.id === controller);
+  if (!car || !panel.ready) return null;
+  return (
+    <button
+      type="button"
+      disabled={panel.busy || car.pausePending}
+      aria-label={(car.paused ? "Weiterfahren" : "Pause") + " · " + car.name}
+      onClick={(e) => {
+        e.stopPropagation();
+        panel.pause(car.id, !car.paused);
+      }}
+      className={
+        "mt-1 flex min-h-9 items-center rounded-md px-3 text-sm font-semibold not-italic normal-case text-white " +
+        (car.paused ? "bg-emerald-700" : "bg-slate-700")
+      }
+    >
+      {car.pausePending
+        ? "Hält an …"
+        : car.paused
+          ? "▶ Weiterfahren"
+          : "Ⅱ Pause"}
+    </button>
+  );
+}
+
+export function DriverBar({ session }) {
+  const panel = useContext(Controls);
+  if (!panel || panel.data.session !== session) return null;
+  const {
+    data,
+    bots,
+    busy,
+    ready,
+    allPaused,
+    toggle,
+    update,
+    ok,
+    check,
+    error,
+  } = panel;
+  const pending = bots.some((c) => c.pausePending);
+  const status = data.releaseFailed
+    ? "CU prüfen"
+    : data.releasing
+      ? "Regler werden freigegeben"
+      : data.resumePending
+        ? "Weiterfahrt bei Grün"
+        : data.waiting
+          ? "Start bei Grün"
+          : data.active
+            ? ready
+              ? ""
+              : "Steuerung in anderem Fenster"
+            : data.usb
+              ? "USB bereit"
+              : "USB fehlt";
+  return (
+    <div
+      data-testid="driver-bar"
+      className="flex flex-1 flex-wrap items-center gap-2 text-sm"
+    >
+      {ready ? (
+        <button
+          type="button"
+          aria-keyshortcuts="V"
+          disabled={busy || pending}
+          onClick={toggle}
+          className={
+            "min-h-10 rounded-lg px-3 font-semibold text-white " +
+            (allPaused ? "bg-emerald-700" : "bg-slate-700")
+          }
+        >
+          {pending
+            ? "Hält an …"
+            : allPaused
+              ? "▶ Alle weiterfahren"
+              : "Ⅱ Alle pausieren"}{" "}
+          <kbd className="ml-1 rounded border px-1">V</kbd>
+        </button>
+      ) : null}
+      <span>
+        Virtuelle Fahrer ·{" "}
+        {status ||
+          bots.filter((c) => c.paused).length +
+            " von " +
+            bots.length +
+            " pausiert"}
+      </span>
+      {data.waiting && (
+        <span>Handregler der virtuellen Fahrer ausschalten.</span>
+      )}
+      {error || data.reason ? (
+        <span role="status">{error || data.reason}</span>
+      ) : null}
+      {!!data.pendingBrakes?.length && (
+        <span role="status">
+          Bremsprofil ausstehend · R{data.pendingBrakes.join(", R")}
+        </span>
+      )}
+      {data.releaseFailed ||
+      (data.pendingBrakes?.length && !data.active && !data.resumePending) ? (
+        <Recovery
+          state={data}
+          busy={busy}
+          onRecover={() => update("recover")}
+        />
+      ) : (
+        !data.releasing &&
+        (data.active || data.resumePending ? (
+          <details className="ml-auto">
+            <summary className="cursor-pointer">Details</summary>
+            {bots.map((c) => (
+              <p key={c.id}>
+                R{c.id + 1} · {c.name} · Gas {c.gas ?? 0} · {c.zone}
+                {c.racePace && " · " + c.racePace.state}
+                {data.slots[c.id].autoFuel &&
+                  data.ring &&
+                  " · Bei Bedarf tanken · Boxenprüfung " +
+                    (data.slots[c.id].checkPitOccupancy === false
+                      ? "inaktiv"
+                      : "aktiv")}
+              </p>
+            ))}
+            <button
+              type="button"
+              className="rounded bg-red-700 text-white p-2"
+              onClick={() => update("stop")}
+            >
+              Steuerung beenden (Esc)
+            </button>
+          </details>
+        ) : (
+          <>
+            <label>
+              <input
+                type="checkbox"
+                checked={ok}
+                onChange={(e) => check(e.target.checked)}
+              />{" "}
+              Handregler aus, Strecke frei und CU-Stopp erreichbar
+            </label>
+            <button
+              type="button"
+              className={button}
+              disabled={busy || !ok || !data.usb}
+              onClick={() => update("arm")}
+            >
+              Fahrt freigeben
+            </button>
+          </>
+        ))
+      )}
+    </div>
+  );
+}
+
+function Panel({ session, publish }) {
   const [data, set] = useState(null),
     [ok, check] = useState(false),
     [error, fail] = useState(""),
@@ -620,7 +790,7 @@ function Panel({ session }) {
     seq = useRef(0),
     timer = useRef(),
     pending = useRef(false);
-  async function update(action, snapshot = data) {
+  async function update(action, snapshot = data, command = {}) {
     clearTimeout(timer.current);
     const n = ++seq.current;
     if (action) {
@@ -639,6 +809,7 @@ function Panel({ session }) {
               session,
               confirmed: action === "recover" || ok,
               nonce: snapshot?.nonce,
+              ...command,
             }
           : owner.current
             ? { action: "beat", owner: owner.current }
@@ -672,7 +843,8 @@ function Panel({ session }) {
     } catch (e) {
       if (n === seq.current) {
         fail(e.message);
-        if (owner.current) return update("stop");
+        if (action === "pause") delay = 100;
+        else if (owner.current) return update("stop");
       }
     } finally {
       if (n === seq.current) {
@@ -717,118 +889,78 @@ function Panel({ session }) {
       window.removeEventListener("pagehide", dispose);
     };
   }, []);
-  const bots = data?.roster.filter(
-    (c) => data.slots[c.id].mode !== "human" && !c.done,
-  );
-  if (data?.session !== session || (!bots?.length && !data.active)) return null;
-  const time = (t) => (t ? (t / 1000).toFixed(2) + " s" : "–");
-  return (
-    <aside
-      onKeyDown={(e) => e.stopPropagation()}
-      className="fixed bottom-3 left-3 z-[100] max-w-xs rounded-xl border bg-background p-3 text-sm shadow-lg space-y-2"
-    >
-      <b>
-        Virtuelle Fahrer ·{" "}
-        {data.releaseFailed
-          ? "CU prüfen"
-          : data.releasing
-            ? "Regler werden freigegeben"
-            : data.resumePending
-              ? "Weiterfahrt bei Grün"
-              : data.waiting
-                ? "Start bei Grün"
-                : data.active
-                  ? "Aktiv"
-                  : data.usb
-                    ? "USB bereit"
-                    : "USB fehlt"}
-      </b>
-      {data.waiting && (
-        <p>
-          Zugehörige Handregler ausschalten. Strecke vor dem Start freihalten.
-        </p>
-      )}
-      {bots.map((b) => {
-        const c = data.active && data.cars.find((v) => v.id === b.id);
-        return (
-          <div key={b.id}>
-            R{b.id + 1} · {b.name}
-            {data.slots[b.id].autoFuel && data.ring
-              ? " · Bei Bedarf tanken · Boxenprüfung " +
-                (data.slots[b.id].checkPitOccupancy === false
-                  ? "inaktiv"
-                  : "aktiv")
-              : ""}
-            {!c && data.race && data.slots[b.id].racePace
-              ? " · Rennen bis 15/11/8"
-              : ""}
-            {c && (
-              <>
-                <br />
-                Gas {c.gas} · {c.zone}
-                {c.racePace && (
-                  <div>
-                    {c.racePace.state} · {c.racePace.straight}/
-                    {c.racePace.curve}/8 · 65 %
-                  </div>
-                )}
-                {data.slots[b.id].mode === "adaptive" && (
-                  <div>
-                    Runde {time(c.lap)} · Ziel {time(c.target)}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        );
-      })}
-      {error || data.reason ? (
-        <p role="status">{error || data.reason}</p>
-      ) : null}
-      {!!data.pendingBrakes?.length && (data.active || data.resumePending) && (
-        <p role="status">
-          Bremsprofil ausstehend für Regler {data.pendingBrakes.join(", ")}
-        </p>
-      )}
-      {data.releaseFailed ||
-      (data.pendingBrakes?.length > 0 &&
-        !data.active &&
-        !data.resumePending) ? (
-        <Recovery
-          state={data}
-          busy={busy}
-          onRecover={() => update("recover")}
-        />
-      ) : data.releasing ? null : data.active || data.resumePending || busy ? (
-        <button
-          type="button"
-          className="w-full rounded-md bg-red-700 text-white p-2"
-          onClick={() => update("stop")}
-        >
-          Virtuelle Fahrer stoppen (Esc)
-        </button>
-      ) : (
-        <>
-          <label className="block">
-            <input
-              type="checkbox"
-              checked={ok}
-              onChange={(e) => check(e.target.checked)}
-            />{" "}
-            Zugehörige Handregler aus, Strecke frei und CU-Stopp erreichbar
-          </label>
-          <button
-            type="button"
-            className={button}
-            disabled={!ok || !data.usb}
-            onClick={() => update("arm")}
-          >
-            Fahrt freigeben
-          </button>
-        </>
-      )}
-    </aside>
-  );
+  useEffect(() => {
+    if (data?.session !== session) return;
+    const bots = data.roster
+      .filter((c) => !c.done && data.slots[c.id].mode !== "human")
+      .map((c) => ({
+        ...c,
+        ...(data.active && data.cars.find((v) => v.id === c.id)),
+      }));
+    if (!bots.length && !data.active) {
+      publish(null);
+      return;
+    }
+    const ready = !!(
+      owner.current &&
+      data.active &&
+      !data.waiting &&
+      !data.releasing &&
+      !data.releaseFailed
+    );
+    const allPaused = bots.length > 0 && bots.every((c) => c.paused);
+    function pause(id, paused) {
+      if (ready && !busy && owner.current && !document.hidden)
+        update("pause", data, {
+          owner: owner.current,
+          id,
+          paused,
+          revision: data.pauseRevision,
+        });
+    }
+    const toggle = () => pause(null, !allPaused);
+    publish({
+      data,
+      bots,
+      ready,
+      allPaused,
+      toggle,
+      pause,
+      busy,
+      update,
+      ok,
+      check,
+      error,
+    });
+    const key = (e) => {
+      if (
+        e.key?.toLowerCase() !== "v" ||
+        e.repeat ||
+        e.isComposing ||
+        e.defaultPrevented ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.metaKey ||
+        e.shiftKey ||
+        !ready ||
+        busy ||
+        e.target?.isContentEditable ||
+        e.target?.closest?.(
+          "input,textarea,select,[role=textbox],[role=dialog],dialog",
+        ) ||
+        document.querySelector("dialog[open]") ||
+        !document.querySelector('[data-testid="driver-bar"]') ||
+        bots.some((c) => c.pausePending)
+      )
+        return;
+      e.preventDefault();
+      toggle();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [data, busy, ok, error, session, publish]);
+  useEffect(() => () => publish(null), [publish]);
+  return null;
 }
 
 function DriverDiagnosis() {

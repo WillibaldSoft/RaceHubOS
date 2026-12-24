@@ -11,7 +11,7 @@ import { preparePreferences, applyPreferences } from '../lib/restorePreferences.
 
 function restoreReady() {
   const sync = service?.syncService, bots = sync?.bots;
-  if (service?.cockpitBusy || !sync?.chaos || !bots || bots.needsRecovery || bots.active || bots.saving ||
+  if (sync?.raceEvents?.saving || service?.cockpitBusy || !sync?.chaos || !bots || bots.needsRecovery || bots.active || bots.saving ||
       bots.pairing || bots.checking || sync.virtualController?.active || sync.chaos.saving || sync.sectorSaving)
     throw Error('Rücksicherung erst bei freier CU und abgeschlossenen Einstellungen möglich.');
 }
