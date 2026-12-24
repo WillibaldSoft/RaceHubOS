@@ -380,6 +380,11 @@ async function api(q) {
   ok("virtual-driver-car");
   await p.goto(process.env.GUARD_BASE_URL+'/settings');
   await p.locator("summary").filter({hasText:"Automatische Chaos"}).click();
+  const modeSelect=p.getByLabel("Freigabe der Originalgeschwindigkeit");
+  await modeSelect.selectOption("pit");
+  await p.getByLabel("Reparatur starten").selectOption("separate");
+  await p.getByText(/Steigt der Tankstand vor der Ausfahrt/).waitFor();
+  await modeSelect.selectOption("lap");
   const extra=p.getByLabel("Zusatzstrafe bei Übertragung");
   const showButton=p.getByLabel("Schalter für Zusatzstrafe während der Chaos-Pause anzeigen");
   assert(await showButton.isChecked());
@@ -392,6 +397,7 @@ async function api(q) {
   const saved=p.waitForResponse(r=>r.url().endsWith("/api/chaos-penalty") && r.request().method()==="PUT");
   await extra.locator("xpath=ancestor::form").getByText("Speichern",{exact:true}).click();
   const savedRules=await (await saved).json();
+  assert.equal(savedRules.trigger,"separate");
   assert.equal(savedRules.extraLaps,3);
   assert.equal(savedRules.showExtraButton,false);
   assert.equal(savedRules.extraEnabled,true);
@@ -402,6 +408,7 @@ async function api(q) {
   await p.route("**/api/chaos-penalty/assign",r=>r.fulfill({json:{success:true}}));
   await p.reload();
   await p.getByText("Auslöser",{exact:true}).waitFor();
+  await p.getByRole("button",{name:/Pilot [1-6]/}).nth(5).waitFor();
   assert.equal(await p.getByRole("button",{name:/Pilot [1-6]/}).count(),6);
   const transfer=p.waitForRequest(r=>r.url().endsWith("/api/chaos-penalty/assign"));
   await p.getByRole("button",{name:/Pilot 4/}).click();
