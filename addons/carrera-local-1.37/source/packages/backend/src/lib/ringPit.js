@@ -27,6 +27,12 @@ export class RingPit {
   timer(s, { controller, sector }, now = performance.now()) {
     if (!this.context(s) || ![1, 2].includes(sector)) return;
     const c = this.car(controller);
+    // A car still reporting the pit at the next split has left the box.
+    // Invalidate the visit rather than treating the contradiction as an exit.
+    if (sector === 2 && c.confirmed) {
+      c.confirmed = false;
+      c.conflict = true;
+    }
     c.sector = sector;
     if (sector === 2) {
       c.split = now;
@@ -40,6 +46,7 @@ export class RingPit {
       this.reset();
       return status;
     }
+    const pitUncertain = [];
     const pit = status.pit.map((bit, id) => {
       if (id >= 6) return bit;
       const c = this.car(id),
@@ -53,6 +60,8 @@ export class RingPit {
           c.sector = null;
           c.refueled = false;
         }
+        if (c.conflict) pitUncertain[id] = true;
+        c.conflict = false;
         c.edge = null;
         c.confirmed = false;
         c.suppressed = false;
@@ -64,14 +73,22 @@ export class RingPit {
         // A fresh edge well after the split is consistent with the real pit.
         c.confirmed = c.sector === 2 && !c.suppressed;
       }
-      if (filling) {
+      if (filling && !c.conflict) {
         c.refueled = true;
         c.confirmed = true;
         c.suppressed = false;
       }
-      if (!c.suppressed && now - c.edge > WINDOW) c.confirmed = true;
+      // A persistent bit alone never proves entry. Ignore the usual short
+      // split echo, but mark a latched bit at the line as uncertain.
+      if (
+        c.conflict ||
+        (!c.confirmed &&
+          now - c.edge > WINDOW &&
+          (!c.suppressed || c.sector === 1))
+      )
+        pitUncertain[id] = true;
       return !!c.confirmed;
     });
-    return { ...status, pit };
+    return { ...status, pit, pitUncertain };
   }
 }

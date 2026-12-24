@@ -228,6 +228,11 @@ export class ChaosPenalty {
       if (green && p.retry && !p.busy && (!p.after || now >= p.after))
         this.write(p);
       if (p.release || this.rules.mode !== "pit") continue;
+      if (status.pitUncertain?.[id]) {
+        p.ready = p.visit = p.refuelled = false;
+        p.repair = p.visitFuel = p.lastSample = null;
+        continue;
+      }
       if (this.rules.trigger === "separate") {
         this.repairVisit(p, status, prev, now);
         continue;

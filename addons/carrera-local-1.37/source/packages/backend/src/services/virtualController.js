@@ -42,6 +42,7 @@ export class VirtualController {
       this.usb() &&
       !this.sync.bots?.active &&
       !this.sync.bots?.releasing &&
+      !this.sync.bots?.needsRecovery &&
       !this.sync.bots?.checking &&
       !this.sync.sessionService?.isActive() &&
       !this.sync.chaos?.cars?.size

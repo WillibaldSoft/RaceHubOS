@@ -959,3 +959,227 @@ test("Nur neutrale Rückgabe wiederholen und bei Doppelfehler sperren", async ()
     if (mode !== "success") await assert.rejects(arm);
   }
 });
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+test("Reglersperre übersteht Reset und Sitzungswechsel bis zur bestätigten neutralen Rückgabe", async () => {
+  const { b, sync, arm, tick } = setup();
+  await arm();
+  tick(50);
+  await settled();
+  const frames = [];
+  sync.source.controllerFrame = async (f) => {
+    frames.push(f);
+    throw Error("Timeout");
+  };
+  await b.stop("USB");
+  await b.stop("CU-Reset");
+  await b.stop("Sitzungswechsel");
+  sync.sessionService.activeSessionId = "s2";
+  sync.sessionService.sessionConfig.startedAt = null;
+  sync.cuStatus.start = 1;
+  tick(50);
+  assert(b.view().releaseFailed);
+  assert(!b.autoReady());
+  await assert.rejects(
+    b.arm({ session: "s2", confirmed: true, nonce: b.nonce }),
+  );
+  await assert.rejects(b.recover({ nonce: b.nonce, confirmed: false }));
+  await assert.rejects(b.recover({ nonce: b.nonce, confirmed: true }));
+  assert(b.needsRecovery);
+  sync.source.controllerFrame = async (f, g) => {
+    assert(g());
+    frames.push(f);
+  };
+  await b.recover({ nonce: b.nonce, confirmed: true });
+  assert(!b.needsRecovery);
+  assert(!b.autoReady());
+  assert.deepEqual(frames, Array(4).fill("C000000000000"));
+});
+test("CU-Stopp in beiden Bremsphasen: bei Grün erst Profil bestätigen, dann Gas", async () => {
+  for (const stage of [7, 10]) {
+    const { b, sync, arm, tick, sent } = setup();
+    const cu = sync.source;
+    await arm();
+    tick(50);
+    await settled();
+    cu.brakeLevels = new Map([[0, 5]]);
+    cu.pitBrakes = new Map([[0, stage]]);
+    let ack;
+    cu.pitBrake = async (id, level, guard) => {
+      assert(guard());
+      assert.equal(id, 0);
+      assert.equal(level, false);
+      await new Promise((resolve) => {
+        ack = resolve;
+      });
+      cu.pitBrakes.delete(id);
+    };
+    const light = (n) => {
+      sync.cuStatus.start = n;
+      tick(60);
+    };
+    light(1);
+    await settled();
+    assert.deepEqual(b.view().pendingBrakes, [1]);
+    light(2);
+    assert(b.autoReady());
+    await b.arm({ session: "s", nonce: b.nonce }, true);
+    for (const n of [3, 4, 5, 6, 7]) light(n);
+    assert.equal(ack, undefined);
+    light(0);
+    light(0);
+    assert.equal(sent.length, 2);
+    ack();
+    await settled();
+    assert(!b.needsRecovery);
+    light(0);
+    assert.equal(sent.length, 3);
+    await b.stop("Ende");
+  }
+});
+test("Abgebrochene Ampel stellt auch ohne Neustart zurück und sperrt bei fehlender Bestätigung", async () => {
+  for (const fail of [true, false]) {
+    const { b, sync, arm, tick } = setup();
+    await arm();
+    tick(60);
+    await settled();
+    sync.source.pitBrakes = new Map([[0, 10]]);
+    sync.source.pitBrake = async (id) => {
+      if (fail) throw Error("Timeout");
+      sync.source.pitBrakes.delete(id);
+    };
+    sync.cuStatus.start = 1;
+    tick(50);
+    await settled();
+    assert(b.needsRecovery);
+    sync.cuStatus.start = 0;
+    tick(50);
+    await settled();
+    assert.equal(b.view().releaseFailed, fail);
+    assert.equal(b.needsRecovery, fail);
+    assert(!b.active);
+  }
+});
+test("Späte Belegung durch Handregler sperrt die Weiche bis zur Ziellinie", async () => {
+  const { b, sync, arm, tick, sent } = setup();
+  sync.sessionService.sessionDrivers.length = 2;
+  Object.assign(b.profiles.get("0"), {
+    mode: "track",
+    k1: 8,
+    curve: 10,
+    straight: 14,
+    autoFuel: true,
+  });
+  await arm();
+  const step = async (occupied) => {
+    Object.assign(sync.cuStatus, {
+      mode: 5,
+      pit: [false, occupied],
+      fuel: [4, 8],
+    });
+    tick(80);
+    await settled();
+  };
+  await step(false);
+  const c = b.cars[0];
+  Object.assign(c, {
+    sector: 2,
+    last: 4000,
+    at: -4800,
+    times: { 1: [4000, 4000], 2: [4400, 4400] },
+  });
+  await step(false);
+  assert.equal(sent.at(-1), "C410000000000");
+  await step(true);
+  assert.equal(sent.at(-1), "C400000000000");
+  await step(false);
+  assert.equal(sent.at(-1), "C400000000000");
+  b.timer({ controller: 0, sector: 1, timestamp: 10000 });
+  await step(false);
+  assert(c.lane);
+  await b.stop("Ende");
+});
+test("Zwei virtuelle Fahrer mit Tankbedarf wählen die Box nacheinander", async () => {
+  const { b, sync, arm, tick } = setup();
+  for (const cfg of b.profiles.values())
+    Object.assign(cfg, {
+      mode: "track",
+      checkPitOccupancy: false,
+      autoFuel: true,
+      k1: 8,
+      curve: 10,
+      straight: 14,
+    });
+  await arm();
+  const pit = Array(6).fill(false);
+  const fuel = Array(6).fill(4);
+  Object.assign(sync.cuStatus, { mode: 5, pit, fuel });
+  const poll = async () => {
+    tick(80);
+    await settled();
+  };
+  await poll();
+  assert(b.cars[0].lane && !b.cars.find((c) => c.id === 5).lane);
+  pit[0] = true;
+  await poll();
+  assert.equal(b.cars[0].gas, 0);
+  assert(!b.cars.find((c) => c.id === 5).lane);
+  fuel[0] = 14;
+  await poll();
+  assert.equal(b.cars[0].gas, 6);
+  assert(!b.cars.find((c) => c.id === 5).lane);
+  pit[0] = false;
+  for (let n = 0; n < 16; n++) await poll();
+  assert(b.cars.find((c) => c.id === 5).lane);
+  await b.stop("Ende");
+});
+test("CU-Wechsel während der neutralen Rückgabe hält den Start gesperrt", async () => {
+  const { b, sync, arm, tick } = setup();
+  await arm();
+  tick(50);
+  await settled();
+  sync.source.controllerFrame = async () => {
+    sync.source._connectionGeneration = 2;
+  };
+  await b.stop("Stopp");
+  assert(b.needsRecovery);
+  assert(b.releaseFailed);
+  assert(!b.autoReady());
+});
+test("Boxenprüfung ist für bestehende Profile aktiv und nur boolesch wählbar", () => {
+  const slots = defaults();
+  delete slots[0].checkPitOccupancy;
+  assert.equal(validate(slots)[0].checkPitOccupancy, true);
+  slots[0].checkPitOccupancy = "false";
+  assert.throws(() => validate(slots));
+});
+test("Zweiter Tankplatz bei früher und später Belegung durch einen Handregler", async () => {
+  for (const early of [false, true]) {
+    const { b, sync, arm, tick } = setup();
+    Object.assign(b.profiles.get("0"), {
+      autoFuel: true,
+      checkPitOccupancy: false,
+      curve: 10,
+      straight: 14,
+      k1: 8,
+    });
+    await arm();
+    const pit = [false, early, false, false, false, false];
+    Object.assign(sync.cuStatus, { mode: 5, pit, fuel: [4, 8, 8, 8, 8, 8] });
+    const step = async () => {
+      tick(80);
+      await settled();
+    };
+    await step();
+    const car = b.cars[0];
+    assert(car.lane);
+    pit[1] = true;
+    await step();
+    assert(car.lane);
+    assert.equal(car.tank.phase, "route");
+    pit[0] = true;
+    await step();
+    assert.equal(car.gas, 0);
+    assert.equal(car.tank.phase, "fill");
+    await b.stop("Ende");
+  }
+});

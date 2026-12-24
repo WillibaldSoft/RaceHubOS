@@ -29,6 +29,8 @@ export async function chaosRouter({ services }) {
     const nextRules = Object.fromEntries(
       Object.keys(defaults).map((k) => [k, req.body[k]]),
     );
+    if (penalty.saving) return res.sendStatus(409);
+    penalty.saving = true;
     const value = JSON.stringify(nextRules);
     try {
       await prisma.preference.upsert({
@@ -41,6 +43,8 @@ export async function chaosRouter({ services }) {
       res.json(nextRules);
     } catch (error) {
       next(error);
+    } finally {
+      penalty.saving = false;
     }
   });
   router.get("/monitor", (req, res) =>
@@ -48,11 +52,9 @@ export async function chaosRouter({ services }) {
   );
   router.post("/extra", (req, res) => {
     if (!penalty.monitor.setExtra(req.body?.token, req.body?.enabled))
-      return res
-        .status(409)
-        .json({
-          error: "Chaos-Zuordnung nicht mehr aktuell. Bitte Anzeige prüfen.",
-        });
+      return res.status(409).json({
+        error: "Chaos-Zuordnung nicht mehr aktuell. Bitte Anzeige prüfen.",
+      });
     sync.publishDevice();
     res.json({ success: true });
   });

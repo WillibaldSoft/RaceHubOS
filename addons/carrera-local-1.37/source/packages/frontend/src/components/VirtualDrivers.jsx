@@ -26,7 +26,65 @@ function maxStraight(v) {
       ? 12
       : Math.min(15, v.curve + 3);
 }
+function Recovery({ state, onRecover, busy }) {
+  const [checked, check] = useState(false);
+  return (
+    <div role="alert" className="space-y-2 rounded border border-amber-500 p-2">
+      {state.releaseFailed && (
+        <p>Rückgabe nicht bestätigt. An der CU stoppen und USB prüfen.</p>
+      )}
+      {!!state.pendingBrakes?.length && (
+        <p>
+          Bremsprofil ausstehend für Regler {state.pendingBrakes.join(", ")}.
+          Die Rückstellung erfolgt erst im Fahrmodus.
+        </p>
+      )}
+      <label className="block">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => check(e.target.checked)}
+        />{" "}
+        Dieselbe CU angeschlossen, Bahn leer und alle Handregler aus
+      </label>
+      <button
+        type="button"
+        className={button}
+        disabled={
+          !checked || busy || !state.usb || state.releasing || state.active
+        }
+        onClick={() => {
+          check(false);
+          onRecover();
+        }}
+      >
+        Neutrale Reglerrückgabe erneut prüfen
+      </button>
+    </div>
+  );
+}
+
 export function DriverSettings({ standalone = false }) {
+  const [recovery, setRecovery] = useState(null);
+  async function recover() {
+    lock(true);
+    try {
+      const current = await request({
+        action: "recover",
+        confirmed: true,
+        nonce: recovery.nonce,
+      });
+      setRecovery(current);
+      show(current.reason);
+    } catch (e) {
+      show(e.message);
+      await request(null)
+        .then(setRecovery)
+        .catch(() => {});
+    } finally {
+      lock(false);
+    }
+  }
   const [rename, setRename] = useState("");
   const [cars, setCars] = useState([]),
     [carId, setCar] = useState(""),
@@ -91,7 +149,10 @@ export function DriverSettings({ standalone = false }) {
     lock(true);
     show("");
     try {
-      if (!save && !create) setCars((await request(null, "/cars")).cars);
+      if (!save && !create) {
+        setRecovery(await request(null));
+        setCars((await request(null, "/cars")).cars);
+      }
       const data = await request(
         create
           ? { name: name.trim() }
@@ -146,6 +207,9 @@ export function DriverSettings({ standalone = false }) {
           Handregler ausschalten. Zugeordnete virtuelle Fahrer starten bei Grün
           automatisch.
         </p>
+        {(recovery?.releaseFailed || recovery?.pendingBrakes?.length > 0) && (
+          <Recovery state={recovery} onRecover={recover} busy={busy} />
+        )}
         {standalone && (
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {people
@@ -438,6 +502,24 @@ export function DriverSettings({ standalone = false }) {
                     </label>
                     {v.autoFuel && (
                       <>
+                        <label className="flex items-center gap-2 pb-2">
+                          <input
+                            type="checkbox"
+                            aria-label="Boxenbelegung prüfen"
+                            checked={v.checkPitOccupancy !== false}
+                            onChange={(e) =>
+                              change("checkPitOccupancy", e.target.checked)
+                            }
+                          />
+                          Boxenbelegung prüfen ·{" "}
+                          {v.checkPitOccupancy === false ? "Inaktiv" : "Aktiv"}
+                        </label>
+                        <p className="w-full text-xs">
+                          {v.checkPitOccupancy === false
+                            ? "Alle Weichen zum zweiten Tankplatz schalten, auch bei belegter Box. Die CU unterscheidet die Plätze nicht. Zweiten Platz für virtuelle Fahrer freihalten."
+                            : "Bei belegter Box die Tankanfahrt verschieben."}{" "}
+                          Virtuelle Fahrer tanken nacheinander.
+                        </p>
                         {field("fuelAt", "Tanken ab (von 15)", nums(1, 13))}
                         {field(
                           "fuelTo",
@@ -552,7 +634,12 @@ function Panel({ session }) {
     try {
       const d = await request(
         action
-          ? { action, session, confirmed: ok, nonce: snapshot?.nonce }
+          ? {
+              action,
+              session,
+              confirmed: action === "recover" || ok,
+              nonce: snapshot?.nonce,
+            }
           : owner.current
             ? { action: "beat", owner: owner.current }
             : null,
@@ -667,7 +754,10 @@ function Panel({ session }) {
           <div key={b.id}>
             R{b.id + 1} · {b.name}
             {data.slots[b.id].autoFuel && data.ring
-              ? " · Bei Bedarf tanken"
+              ? " · Bei Bedarf tanken · Boxenprüfung " +
+                (data.slots[b.id].checkPitOccupancy === false
+                  ? "inaktiv"
+                  : "aktiv")
               : ""}
             {!c && data.race && data.slots[b.id].racePace
               ? " · Rennen bis 15/11/8"
@@ -695,11 +785,20 @@ function Panel({ session }) {
       {error || data.reason ? (
         <p role="status">{error || data.reason}</p>
       ) : null}
-      {data.releaseFailed ? (
-        <p role="alert">
-          An der CU stoppen. Handregler ausschalten und USB-Verbindung prüfen.
-          Vor der nächsten Fahrt die Sitzung beenden.
+      {!!data.pendingBrakes?.length && (data.active || data.resumePending) && (
+        <p role="status">
+          Bremsprofil ausstehend für Regler {data.pendingBrakes.join(", ")}
         </p>
+      )}
+      {data.releaseFailed ||
+      (data.pendingBrakes?.length > 0 &&
+        !data.active &&
+        !data.resumePending) ? (
+        <Recovery
+          state={data}
+          busy={busy}
+          onRecover={() => update("recover")}
+        />
       ) : data.releasing ? null : data.active || data.resumePending || busy ? (
         <button
           type="button"

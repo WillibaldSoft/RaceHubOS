@@ -371,8 +371,13 @@ export class SessionService extends EventEmitter {
       throw new Error("No device connected. Connect a CU or Simulator first.");
     }
 
-    // Reset sync service
+    const checkRelease = () => {
+      if (this.syncService?.bots?.needsRecovery)
+        throw Error("Vor dem Start unter Virtuelle Fahrer die Reglerrückgabe und das Bremsprofil prüfen.");
+    };
+    checkRelease();
     await this.syncService?.reset();
+    checkRelease();
 
     await this.prisma.session.update({
       where: { id: sessionId },

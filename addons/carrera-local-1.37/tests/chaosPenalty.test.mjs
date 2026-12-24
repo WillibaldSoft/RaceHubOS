@@ -628,3 +628,30 @@ test("one wrench cue per repair even with full tank, no second cue on violation"
   assert.equal(cue(true, true, 9, 400), true);
   assert.equal(cue(false, true, 10, 500), false);
 });
+test("Ein dauerhaftes Bit ab Start/Ziel löst keine Reparatur aus", async () => {
+  const { p, s, status, trigger, sync, writes } = setup({
+    mode: "pit",
+    trigger: "separate",
+    repairSeconds: 2,
+  });
+  s.virtualTrack = { ring: true };
+  let time = 0;
+  const filter = sync.ringPit.status.bind(sync.ringPit);
+  sync.ringPit.status = (session, d) => filter(session, d, (time += 500));
+  await trigger();
+  status();
+  await flush();
+  sync.ringPit.timer(s, { controller: 0, sector: 1 }, time);
+  for (let i = 0; i < 12; i++) status(0, true);
+  assert.equal(p.view()[0].repairing, false);
+  status(0, false);
+  await flush();
+  assert.equal(writes.length, 1);
+  sync.ringPit.timer(s, { controller: 0, sector: 2 }, time);
+  status();
+  status();
+  for (let i = 0; i < 6; i++) status(0, true);
+  status(0, false);
+  await flush();
+  assert.equal(p.view().length, 0);
+});

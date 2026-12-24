@@ -63,15 +63,15 @@ export async function driversRouter(sync) {
       res.status(500).json({ error: e.message });
     }
   });
-  let pairing = false;
+  drivers.pairing = false;
   router.post("/pair", async (req, res) => {
     const { driverId, carId, slot, onlyCar } = req.body;
     if (
-      pairing ||
+      drivers.pairing ||
       drivers.saving ||
       drivers.active ||
       drivers.checking ||
-      drivers.releasing
+      drivers.needsRecovery
     )
       return res.status(409).json({ error: "CU ist belegt." });
     if (
@@ -86,7 +86,7 @@ export async function driversRouter(sync) {
       return res.status(400).json({
         error: "Virtuellen Fahrer, Auto, Regler und Einzelbestätigung prüfen.",
       });
-    pairing = true;
+    drivers.pairing = true;
     try {
       const driver = await prisma.driver.findFirst({
         where: { ...available, id: driverId, preferredCarId: carId },
@@ -101,7 +101,7 @@ export async function driversRouter(sync) {
     } catch (e) {
       res.status(409).json({ error: e.message });
     } finally {
-      pairing = false;
+      drivers.pairing = false;
     }
   });
   router.get("/profiles", async (_, res) => {
@@ -118,11 +118,11 @@ export async function driversRouter(sync) {
   );
   router.put("/profiles", async (req, res) => {
     if (
-      pairing ||
+      drivers.pairing ||
       drivers.active ||
       drivers.saving ||
       drivers.checking ||
-      drivers.releasing
+      drivers.needsRecovery
     )
       return res
         .status(409)
@@ -248,6 +248,9 @@ export async function driversRouter(sync) {
     try {
       let owner;
       switch (req.body.action) {
+        case "recover":
+          await drivers.recover(req.body);
+          break;
         case "auto":
           owner = await drivers.arm(req.body, true);
           break;

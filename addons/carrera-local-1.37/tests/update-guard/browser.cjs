@@ -328,6 +328,9 @@ async function api(q) {
   const pilotId=await p.getByLabel("Fahrerprofil",{exact:true}).inputValue();
   assert(pilotId);
   assert(await p.getByLabel("Renntempo nach Platzierung").isChecked());
+  const occupancy = p.getByLabel("Boxenbelegung prüfen", { exact: true });
+  assert(await occupancy.isChecked());
+  await occupancy.uncheck();
   await p.getByLabel("Tanken ab (von 15)").selectOption("5");
   await p.getByLabel("K1 vor Box",{exact:true}).selectOption("1");
   await p.getByText("Fahrprofil speichern",{exact:true}).click();
@@ -336,6 +339,7 @@ async function api(q) {
   const pilot=profiles.profiles.find(d=>d.id===pilotId);
   assert.equal(pilot.config.racePace,true);
   assert.equal(pilot.config.k1,1);
+  assert.equal(pilot.config.checkPitOccupancy, false);
   assert.equal(pilot.config.fuelAt,5);assert.equal(pilot.config.autoFuel,true);
   const idle=await (await fetch(process.env.GUARD_BASE_URL+"/api/virtual-drivers")).json();
   assert(idle.slots.every(d=>d.mode==="human"));
@@ -359,6 +363,7 @@ async function api(q) {
   await p.reload();
   await p.getByRole("button",{name:/Dom Test/}).waitFor();
   assert.equal(await p.getByLabel("Fahrerprofil",{exact:true}).inputValue(),pilotId);
+  assert.equal(await occupancy.isChecked(), false);
   assert.equal(await p.getByLabel("Tanken ab (von 15)").inputValue(),"5");
   ok("virtual-driver-rename");
   const auto=p.getByLabel("Bevorzugtes Auto",{exact:true});
@@ -423,6 +428,41 @@ async function api(q) {
   ok("chaos-transfer");
   assert.equal(errors.length, 0, errors.join("\n"));
   await browser.close();
+
+  // Exercise a real restore exclusively in the disposable guard instance.
+  const proof = JSON.parse(fs.readFileSync(path.join(process.env.GUARD_HOST, ".guard-sandbox.json")));
+  assert(proof.token && proof.token === process.env.RACEHUBOS_GUARD_SANDBOX_TOKEN);
+  assert.equal(new URL(process.env.GUARD_BASE_URL).hostname, "127.0.0.1");
+  const callApi = async (route, method = "GET", body) => {
+    const response = await fetch(process.env.GUARD_BASE_URL + "/api/" + route, {
+      method, headers: { "Content-Type": "application/json" },
+      body: body && JSON.stringify(body),
+    });
+    const result = await response.json();
+    assert(response.ok, route + " " + JSON.stringify(result.error));
+    return result;
+  };
+  const settingsSnapshot = async () => ({
+    rules: await callApi("chaos-penalty"),
+    sectors: (await callApi("sector-timing")).data.enabled,
+    config: (await callApi("virtual-drivers/profiles")).profiles.find(d => d.id === pilotId).config,
+  });
+  const original = await settingsSnapshot();
+  const archive = await callApi("data/backup", "POST", {});
+  const backup = await callApi("data/download/" + archive.id);
+  const changed = {
+    rules: { ...original.rules, race: !original.rules.race },
+    sectors: !original.sectors,
+    config: { ...original.config, checkPitOccupancy: true, fuelAt: original.config.fuelAt === 4 ? 5 : 4 },
+  };
+  await callApi("chaos-penalty", "PUT", changed.rules);
+  await callApi("sector-timing", "PUT", { enabled: changed.sectors });
+  await callApi("virtual-drivers/profiles", "PUT", { driverId: pilotId, config: changed.config });
+  assert.deepEqual(await settingsSnapshot(), changed);
+  const preview = await callApi("data/restore/preview", "POST", { backup });
+  await callApi("data/restore", "POST", { id: preview.id, confirmed: true });
+  assert.deepEqual(await settingsSnapshot(), original);
+  ok("restore-driver-preferences");
   fs.writeFileSync(
     out + "/checks.json",
     JSON.stringify({ checks, errors }, null, 2),

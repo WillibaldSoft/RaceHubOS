@@ -14,6 +14,7 @@ export const defaults = () =>
     reference: 0,
     racePace: false,
     autoFuel: false,
+    checkPitOccupancy: true,
     fuelAt: 4,
     fuelTo: 14,
   }));
@@ -22,7 +23,13 @@ export function validate(slots) {
   if (!Array.isArray(slots) || slots.length !== 6)
     throw Error("Sechs Reglerplätze erforderlich.");
   const clean = slots.map((v, i) => {
-    v = { autoFuel: false, fuelAt: 4, fuelTo: 14, ...v };
+    v = {
+      checkPitOccupancy: true,
+      autoFuel: false,
+      fuelAt: 4,
+      fuelTo: 14,
+      ...v,
+    };
     if (
       !v ||
       !["human", "steady", "track", "adaptive"].includes(v.mode) ||
@@ -42,6 +49,7 @@ export function validate(slots) {
       (v.racePace !== undefined && typeof v.racePace !== "boolean") ||
       (v.racePace && v.mode !== "track") ||
       typeof v.autoFuel !== "boolean" ||
+      typeof v.checkPitOccupancy !== "boolean" ||
       !int(v.fuelAt, 1, 13) ||
       !int(v.fuelTo, v.fuelAt + 1, 15) ||
       !int(v.reference, 0, 6)
@@ -232,6 +240,7 @@ export class VirtualDrivers {
     this.manual = defaults()[0];
     this.clock = clock;
     this.random = Math.random;
+    this.pendingBrakes = new Map();
     this.reason = "";
     this.cars = [];
     this.nonce = randomUUID();
@@ -303,6 +312,7 @@ export class VirtualDrivers {
       !this.run &&
       !this.releasing &&
       !this.releaseFailed &&
+      (!this.pendingBrakes.size || this.canResume()) &&
       !this.saving &&
       !this.log.active &&
       light >= 1 &&
@@ -329,6 +339,7 @@ export class VirtualDrivers {
       usb: this.usb,
       releasing: !!this.releasing,
       releaseFailed: !!this.releaseFailed,
+      pendingBrakes: [...this.pendingBrakes.keys()].map((id) => id + 1),
       usbStats: this.run ? this.run.usbStats : this.lastUsbStats,
       reason: this.reason,
       waiting: !!this.run?.waiting,
@@ -368,7 +379,9 @@ export class VirtualDrivers {
       this.run ||
       this.releasing ||
       this.releaseFailed ||
+      (this.pendingBrakes.size && !(automatic && this.canResume())) ||
       this.checking ||
+      this.pairing ||
       this.saving ||
       !this.allowed() ||
       session !== this.s.activeSessionId ||
@@ -500,16 +513,76 @@ export class VirtualDrivers {
   interrupt(reason) {
     return this.stop(reason, true);
   }
+  get needsRecovery() {
+    return !!(this.releaseFailed || this.releasing || this.pendingBrakes.size);
+  }
+  async restoreBrakes(same) {
+    for (const [id, original] of this.pendingBrakes) {
+      if (!same()) throw Error("CU gewechselt");
+      if (this.sync.cuStatus?.start !== 0) return;
+      const cu = this.cu;
+      const valid = () => same() && this.sync.cuStatus?.start === 0;
+      if (cu.pitBrakes?.has(id) && cu.brakeLevels?.get(id) === original) {
+        await cu.pitBrake(id, false, valid);
+      } else {
+        // A reconnect clears the CU service's maps, not the physical setting.
+        if (!int(original, 1, 10)) throw Error("Bremsprofil fehlt");
+        await cu.setword(1, id, original, 2, valid);
+        if (!same()) throw Error("CU gewechselt");
+        cu.brakeLevels.set(id, original);
+        cu.pitBrakes.delete(id);
+      }
+      if (!same()) throw Error("CU gewechselt");
+      this.pendingBrakes.delete(id);
+      if (!this.pendingBrakes.size) this.brakeConnection = null;
+    }
+  }
+  async recover({ confirmed, nonce }) {
+    if (
+      confirmed !== true ||
+      nonce !== this.nonce ||
+      !this.usb ||
+      this.run ||
+      this.checking ||
+      this.pairing ||
+      this.releasing ||
+      this.saving ||
+      this.sync.virtualController?.active ||
+      !this.needsRecovery
+    )
+      throw Error("Freigabe derzeit nicht möglich.");
+    const cu = this.cu,
+      generation = cu._connectionGeneration;
+    const same = () =>
+      this.usb && this.cu === cu && cu._connectionGeneration === generation;
+    this.interrupted = null;
+    this.autoSession = this.s?.activeSessionId;
+    this.nonce = randomUUID();
+    this.releasing = true;
+    try {
+      if ((await cu.version()) !== "5339" || !same()) throw Error("CU prüfen");
+      await cu.controllerFrame(RELEASE, same);
+      if (!same()) throw Error("CU gewechselt");
+      await this.restoreBrakes(same);
+      if (!same()) throw Error("CU gewechselt");
+      this.brakeConnection = this.pendingBrakes.size ? same : null;
+      this.releaseFailed = false;
+      this.reason = "Reglerrückgabe bestätigt";
+    } catch (error) {
+      this.releaseFailed = true;
+      this.reason = "Rückgabe oder Bremsprofil nicht bestätigt, CU prüfen!";
+      throw error;
+    } finally {
+      this.releasing = false;
+    }
+  }
   stop(reason, resume = false) {
     if (!resume) this.interrupted = null;
     this.log.reset(reason);
     if (this.checking) this.nonce = randomUUID();
     const r = this.run;
     if (!r) {
-      if (reason === "Sitzungswechsel") {
-        this.releaseFailed = false;
-        this.reason = "";
-      }
+      if (reason === "Sitzungswechsel" && !this.needsRecovery) this.reason = "";
       return;
     }
     if (resume && r.sent && !r.waiting && !this.log.active) {
@@ -529,10 +602,19 @@ export class VirtualDrivers {
     this.reason = reason;
     clearInterval(this.watch);
     if (!r.sent) return;
+    for (const c of this.cars) {
+      if (c.cfg.mode === "human") continue;
+      if (r.cu.pitBrakes?.has(c.id) || c.brakeOverride != null)
+        this.pendingBrakes.set(
+          c.id,
+          c.brakeOverride ?? r.cu.brakeLevels?.get(c.id),
+        );
+    }
     const same = () =>
       this.usb &&
       this.cu === r.cu &&
       r.generation === this.cu._connectionGeneration;
+    if (this.pendingBrakes.size) this.brakeConnection = same;
     if (!same()) {
       this.interrupted = null;
       this.releaseFailed = true;
@@ -549,17 +631,9 @@ export class VirtualDrivers {
         return r.cu.controllerFrame(RELEASE, same);
       })
       .then(async () => {
+        if (!same()) throw Error("CU gewechselt");
         released = true;
-        if (!same()) return;
-        for (const c of this.cars) {
-          if (c.cfg.mode === "human" || !r.cu.pitBrakes?.has(c.id)) continue;
-          if (this.sync.cuStatus?.start !== 0) continue;
-          await r.cu.pitBrake(
-            c.id,
-            false,
-            () => same() && this.sync.cuStatus?.start === 0,
-          );
-        }
+        await this.restoreBrakes(same);
       })
       .catch(() => {
         this.interrupted = null;
@@ -577,6 +651,41 @@ export class VirtualDrivers {
     const now = this.clock(),
       gap = now - this.at;
     this.at = now;
+    if (
+      this.pendingBrakes.size &&
+      !this.releaseFailed &&
+      !this.releasing &&
+      !this.brakeConnection?.()
+    ) {
+      this.releaseFailed = true;
+      this.interrupted = null;
+      this.reason = "CU gewechselt · Bremsprofil prüfen!";
+      if (this.run) this.stop(this.reason);
+    }
+    if (
+      this.pendingBrakes.size &&
+      !this.releaseFailed &&
+      !this.releasing &&
+      this.usb &&
+      status.start === 0
+    ) {
+      const cu = this.cu,
+        generation = cu._connectionGeneration;
+      this.releasing = true;
+      this.restoreBrakes(
+        () =>
+          this.usb && this.cu === cu && cu._connectionGeneration === generation,
+      )
+        .catch(() => {
+          this.releaseFailed = true;
+          this.interrupted = null;
+          this.reason = "Bremsprofil nicht bestätigt, CU prüfen!";
+          if (this.run) this.stop(this.reason);
+        })
+        .finally(() => {
+          this.releasing = false;
+        });
+    }
     if (this.interrupted && this.s?.sessionStatus === "active") {
       if (status.start >= 1 && status.start <= 6)
         this.interrupted.sawLights = true;
@@ -598,6 +707,7 @@ export class VirtualDrivers {
         return this.interrupt("CU-Stopp · nächste Startampel abwarten");
       return this.stop("CU-Stopp · erneut freigeben");
     }
+    if (this.pendingBrakes.size || this.releasing || this.releaseFailed) return;
     if (!this.s.sessionConfig?.startedAt) {
       if (!r.waiting) this.stop("Start zurückgesetzt");
       return;
@@ -659,14 +769,28 @@ export class VirtualDrivers {
         c.gas = c.cfg.k1;
         c.zone = "Boxenausfahrt";
       }
+      const uncertain = status.pitUncertain?.[c.id];
       const fault = fuelRoute(c, status, now, {
         ring: this.s.virtualTrack?.ring,
         penalty: !!this.sync.chaos?.cars.has(c.id),
         occupied:
-          this.cars.some((other) => other !== c && other.tank) ||
-          status.pit?.slice(0, 6).some((bit, i) => i !== c.id && bit),
+          uncertain ||
+          // Virtual cars target the same second stall even in two-stall mode.
+          this.cars.some(
+            (other) => other !== c && other.tank && !other.tank.yielding,
+          ) ||
+          (c.cfg.checkPitOccupancy !== false &&
+            (status.pitUncertain?.some(Boolean) ||
+              status.pit?.slice(0, 6).some((bit, i) => i !== c.id && bit))),
       });
       if (fault) return this.stop("Regler " + (c.id + 1) + " · " + fault);
+      if (uncertain) {
+        c.dirty = true;
+        c.lane = false;
+        c.changeLane = false;
+        c.gas = Math.min(c.gas, c.cfg.k1, 8);
+        c.zone = "Boxensignal unklar";
+      }
       if (status.pit?.[c.id] && c.tank?.phase !== "exit")
         c.gas = Math.min(4, c.gas);
       const original = r.cu.brakeLevels?.get(c.id);
@@ -679,7 +803,7 @@ export class VirtualDrivers {
         c.times[2].length &&
         now - c.at >= Math.min(...c.times[2]) * 0.85;
       // Slow only the final approach. The tank sensor still triggers the stop.
-      if (approaching && now - c.at >= 4800) {
+      if (approaching && !c.tank.yielding && now - c.at >= 4800) {
         c.gas = Math.min(c.gas, 4);
         c.zone = "Boxenanfahrt · alle Weichen";
       }
@@ -689,7 +813,10 @@ export class VirtualDrivers {
       if (held && !level) {
         // Keep throttle at zero until the original brake has been acknowledged.
         c.gas = 0;
-        c.lane = !this.sync.chaos?.cars.has(c.id);
+        c.lane =
+          !uncertain &&
+          !this.sync.chaos?.cars.has(c.id) &&
+          !status.pit?.some((bit, i) => i !== c.id && i < 6 && bit);
         c.zone = "Bremskraft zurückstellen";
         brakes.push([c.id, 0]);
       }
@@ -725,6 +852,8 @@ export class VirtualDrivers {
         if (commands && this.run === r) this.log.command(commands, sentAt);
         for (const [id, level] of brakes) {
           if (this.run !== r) return;
+          const car = this.cars.find((c) => c.id === id);
+          if (level) car.brakeOverride = r.cu.brakeLevels.get(id);
           await r.cu.pitBrake(
             id,
             level,
@@ -734,6 +863,7 @@ export class VirtualDrivers {
               this.sync.cuStatus?.start === 0 &&
               (level !== 10 || this.sync.cuStatus.pit?.[id] === true),
           );
+          if (!level) car.brakeOverride = null;
         }
       })
       .catch(() => {
@@ -773,6 +903,8 @@ export class VirtualDrivers {
       return this.stop(
         "Boxendurchfahrt ohne Zielsignal · Zwischenzeit erreicht",
       );
+    if (sector === 1 && c.tank?.phase === "route" && c.tank.yielding)
+      c.tank = null;
     const pitBypass =
       c.pitSplit != null &&
       c.pitSplit === c.last &&

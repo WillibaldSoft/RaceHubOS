@@ -17,6 +17,19 @@ export function fuelRoute(c, status, now, { ring, penalty, occupied }) {
     c.tank = null;
     return;
   }
+  if (c.tank?.phase === "route" && !pit && occupied) {
+    // Drop the switch command immediately. Do not select the pit again
+    // mid-corner even if the other driver leaves before we cross the line.
+    c.tank.yielding = true;
+  }
+  if (c.tank?.yielding && !pit) {
+    c.lane = false;
+    c.dirty = true;
+    c.gas = Math.min(c.gas, c.sector === 2 ? 4 : 7);
+    c.zone = "Box belegt · nächste Runde";
+    if (now - c.tank.at > 45000) return "Boxenanfahrt abgebrochen";
+    return;
+  }
   if (!c.tank) {
     if (fuel > cfg.fuelAt || pit || occupied) return;
     c.tank = { phase: "route", at: now };

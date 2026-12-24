@@ -36,7 +36,7 @@ test("No split, other track, new session", () => {
   const p = new RingPit(),
     raw = sample();
   assert(!p.status(s, raw, 0).pit[0]);
-  assert(p.status(s, raw, 701).pit[0]);
+  assert.equal(p.status(s, raw, 701).pit[0], false);
   assert(!p.status({ ...s, activeSessionId: "other" }, raw, 850).pit[0]);
   assert.equal(
     p.status({ ...s, virtualTrack: { ring: false } }, raw, 870),
@@ -54,4 +54,27 @@ test("After refueling without a finish, the next split is not another pit", () =
   assert(!p.status(s, sample(true, 13), 26200).pit[0]);
   p.status(s, sample(false, 13), 26300);
   assert(p.status(s, sample(true, 13), 31000).pit[0]);
+});
+test("Festes Bit ab Start bleibt auch nach elf Sensoren unbestätigt", () => {
+  const p = new RingPit();
+  p.timer(s, { controller: 0, sector: 1 }, 0);
+  assert(!p.status(s, sample(), 14).pit[0]);
+  for (let i = 1; i <= 11; i++) {
+    p.timer(s, { controller: 0, sector: i % 2 ? 2 : 1 }, i * 8300);
+    const status = p.status(s, sample(), i * 8300 + 10);
+    assert.equal(status.pit[0], false);
+    assert(status.pitUncertain[0]);
+  }
+  p.status(s, sample(false), 92000);
+  assert(p.status(s, sample(), 95000).pit[0]);
+});
+test("Neue Zwischenzeit invalidiert den bestätigten Besuch ohne falsche Ausfahrt", () => {
+  const p = new RingPit();
+  p.timer(s, { controller: 0, sector: 2 }, 0);
+  assert(p.status(s, sample(), 4600).pit[0]);
+  p.timer(s, { controller: 0, sector: 2 }, 12000);
+  const end = p.status(s, sample(false), 12030);
+  assert(end.pitUncertain[0]);
+  assert(!end.pit[0]);
+  assert(!p.status(s, sample(false), 12110).pitUncertain[0]);
 });
