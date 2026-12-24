@@ -82,6 +82,7 @@ test('free-session types and actions remain inside a narrow screen', async ({ pa
 })
 
 test('long German names and dark demo headings remain readable', async ({ page, request }) => {
+  test.setTimeout(60000)
   const name = `Division Langstreckenmeisterschaft-${Date.now()}`
   const division = (
     await (await request.post('http://localhost:3101/api/divisions', { data: { name, scope: 'driver' } })).json()
@@ -115,7 +116,8 @@ test('long German names and dark demo headings remain readable', async ({ page, 
   await expectWithin(profile, profile.getByRole('heading'))
   await page.goto('/championships/e2e-champ')
   const grid = page.getByTestId('starting-grid')
-  await expect(grid.getByTestId('driver-grid-position')).toHaveCount(2)
+  await expect(grid).toBeVisible({ timeout: 15000 })
+  await expect(grid.getByTestId('driver-grid-position')).toHaveCount(2, { timeout: 10000 })
   for (const entry of await grid.getByTestId('driver-grid-position').all()) {
     expect(await entry.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   }

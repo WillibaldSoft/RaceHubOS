@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18n from '@/i18n'
 import Settings from './Settings'
@@ -68,29 +68,32 @@ test('five panels, each setting under its own; everything about the Control Unit
   expect(unit.getByText('· no entry')).toBeInTheDocument()
 })
 
-test('laps and sectors of the Control Unit go to the log', () => {
+test('laps and sectors of the Control Unit go to the log', async () => {
   render(<Settings />)
   timer({ controller: 0, isFinishLine: true, lapTime: 6142 })
   timer({ controller: 2, isFinishLine: false, sector: 2 })
   // A finish-line pass without a time (first crossing) is not a lap
   timer({ controller: 1, isFinishLine: true, lapTime: 0 })
-  expect(logLines().map((line) => line.textContent)).toEqual(['Ctrl 1: 6.142s', 'Ctrl 3: sector 2'])
+  await waitFor(() =>
+    expect(logLines().map((line) => line.textContent)).toEqual(['Ctrl 1: 6.142s', 'Ctrl 3: sector 2'])
+  )
 })
 
 test('the device steps go to the log, and the log clears', async () => {
   render(<Settings />)
   await userEvent.click(screen.getByRole('button', { name: 'Search for a Control Unit' }))
-  expect(logLines().map((line) => line.textContent)).toEqual(['Scanning...', '0 device(s) found'])
+  await waitFor(() => expect(logLines().map((line) => line.textContent)).toEqual(['Scanning...', '0 device(s) found']))
 
   await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
   expect(screen.getByText('No logs')).toBeInTheDocument()
 })
 
-test('the log keeps the last hundred lines, scrolled to the end', () => {
+test('the log keeps the last hundred lines, scrolled to the end', async () => {
   vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(480)
   const scrolled = vi.spyOn(Element.prototype, 'scrollTop', 'set')
   render(<Settings />)
   for (let i = 0; i < 105; i++) timer({ controller: 0, isFinishLine: false, sector: i })
+  await waitFor(() => expect(logLines()).toHaveLength(100))
   const lines = logLines()
   expect(lines).toHaveLength(100)
   expect(lines[0]).toHaveTextContent('sector 5')

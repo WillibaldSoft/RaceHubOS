@@ -6,8 +6,8 @@ test.describe('Championship Detailed Tests', () => {
     await page.goto('/championships')
     await page.waitForLoadState('networkidle')
 
-    // Click on first championship
-    const championshipCard = page.locator('[data-testid="list-row"]').first()
+    // Select the seeded manual championship
+    const championshipCard = page.getByTestId('list-row').filter({ hasText: 'Championnat E2E' })
     // The fixture must be rendered before navigating. A bare count() can be
     // zero while React is still rendering the completed response.
     await expect(championshipCard).toBeVisible()
@@ -63,67 +63,18 @@ test.describe('Championship Detailed Tests', () => {
     console.log('Stop button:', await stopBtn.count())
   })
 
-  test('Session config - Open and verify form', async ({ page }) => {
-    // Click config button (title contains "session")
-    const configBtn = page.locator('button[title*="ession"]').first()
-    if ((await configBtn.count()) === 0) {
-      console.log('No config button found - skipping test')
-      return
-    }
+  async function sessionPlan(page) {
+    await page.getByTitle('Configuration', { exact: true }).click()
+    const modal = page.getByTestId('modal')
+    await modal.getByTestId('championship-wizard-steps').getByRole('button').nth(2).click()
+    await expect(modal.getByTestId('championship-wizard-session')).toHaveCount(2)
+    return modal
+  }
 
-    await configBtn.click()
-    await page.waitForTimeout(500)
-
-    // Check modal is open
-    const modal = page.locator('.fixed.inset-0')
-    await expect(modal).toBeVisible()
-
-    // Check modal title
-    const modalTitle = modal.locator('h2')
-    console.log('Modal title:', await modalTitle.textContent())
-
-    // Check form fields
-    // - Name input
-    const nameInput = modal.locator('input[type="text"]').first()
-    await expect(nameInput).toBeVisible()
-    console.log('Name input value:', await nameInput.inputValue())
-
-    // - Type field (should be readonly)
-    const typeField = modal.locator('.bg-gray-100').filter({ hasText: /essais|qualif|course/i })
-    console.log('Type field count:', await typeField.count())
-
-    // - Controller config table
-    const table = modal.locator('table')
-    if ((await table.count()) > 0) {
-      console.log('Controller table found')
-
-      // Check for 6 controller rows
-      const rows = table.locator('tbody tr')
-      const rowCount = await rows.count()
-      console.log('Controller rows:', rowCount)
-      expect(rowCount).toBe(6)
-
-      // Check for driver/car selects
-      const selects = modal.locator('select')
-      console.log('Select dropdowns:', await selects.count())
-    }
-
-    // - Status radio buttons (if editable)
-    const draftRadio = modal.locator('input[type="radio"][value="draft"]')
-    const readyRadio = modal.locator('input[type="radio"][value="ready"]')
-    console.log('Draft radio:', await draftRadio.count())
-    console.log('Ready radio:', await readyRadio.count())
-
-    // - Action buttons
-    const cancelBtn = modal.locator('button').filter({ hasText: /annuler/i })
-    const saveBtn = modal.locator('button').filter({ hasText: /enregistrer|sauvegarder/i })
-    console.log('Cancel button:', await cancelBtn.count())
-    console.log('Save button:', await saveBtn.count())
-
-    // Close modal
-    await cancelBtn.first().click()
-    await page.waitForTimeout(300)
-    await expect(modal).not.toBeVisible()
+  test('Session config - manual plan and limits', async ({ page }) => {
+    const modal = await sessionPlan(page)
+    await modal.getByRole('button', { name: /^Q\s*:/ }).click()
+    await expect(modal.getByTestId('championship-wizard-qualif-limits')).toBeVisible()
   })
 
   test('StandingsTabs - Tab switching', async ({ page }) => {
@@ -159,69 +110,16 @@ test.describe('Championship Detailed Tests', () => {
     }
   })
 
-  test('AddSessionModal - Qualifying', async ({ page }) => {
-    // Click add qualif button
-    const addQualifBtn = page
-      .locator('button')
-      .filter({ hasText: /qualif/i })
-      .first()
-    if ((await addQualifBtn.count()) === 0) {
-      console.log('No add qualif button - skipping')
-      return
-    }
-
-    await addQualifBtn.click()
-    await page.waitForTimeout(500)
-
-    // Check modal
-    const modal = page.locator('.fixed.inset-0')
-    await expect(modal).toBeVisible()
-
-    // Check it's a qualifying modal
-    const modalContent = await modal.textContent()
-    console.log('Modal contains "Qualification":', modalContent?.includes('Qualif'))
-
-    // Check form fields exist
-    const inputs = modal.locator('input')
-    console.log('Input fields:', await inputs.count())
-
-    // Close modal
-    const closeBtn = modal
-      .locator('button')
-      .filter({ hasText: /annuler|fermer/i })
-      .first()
-    if ((await closeBtn.count()) > 0) {
-      await closeBtn.click()
-    } else {
-      await page.keyboard.press('Escape')
-    }
-  })
-
-  test('AddSessionModal - Race', async ({ page }) => {
-    // Click add race button
-    const addRaceBtn = page
-      .locator('button')
-      .filter({ hasText: /course/i })
-      .first()
-    if ((await addRaceBtn.count()) === 0) {
-      console.log('No add race button - skipping')
-      return
-    }
-
-    await addRaceBtn.click()
-    await page.waitForTimeout(500)
-
-    // Check modal
-    const modal = page.locator('.fixed.inset-0')
-    await expect(modal).toBeVisible()
-
-    // Check it's a race modal
-    const modalContent = await modal.textContent()
-    console.log('Modal contains "Course":', modalContent?.includes('Course'))
-
-    // Close modal
-    await page.keyboard.press('Escape')
-  })
+  for (const kind of ['Qualifications', 'Courses']) {
+    test('Add session - ' + kind, async ({ page }) => {
+      const modal = await sessionPlan(page)
+      const count = modal.getByRole('spinbutton', { name: kind, exact: true })
+      await expect(count).toHaveValue('1')
+      await count.fill('2')
+      await expect(modal.getByTestId('championship-wizard-session')).toHaveCount(3)
+      await expect(count).toHaveValue('2')
+    })
+  }
 
   test('Session selection persists', async ({ page }) => {
     // Get current URL

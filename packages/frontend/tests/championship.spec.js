@@ -23,27 +23,22 @@ test.describe('Championship User Journey', () => {
     await page.goto('/championships')
     await page.waitForLoadState('networkidle')
 
-    // The page lists championships as table rows, identified for tests
-    const championshipCards = page.locator('[data-testid="list-row"]')
-    const cardCount = await championshipCards.count()
-    console.log('Championships found:', cardCount)
+    const row = page.getByTestId('list-row').filter({ hasText: 'Championnat E2E' })
+    await expect(row).toBeVisible()
+    await row.click()
+    await expect(page).toHaveURL(/\/championships\/e2e-champ$/)
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
+  })
 
-    if (cardCount > 0) {
-      // Click on first championship card
-      await championshipCards.first().click()
-      await page.waitForTimeout(500)
-      await page.waitForLoadState('networkidle')
-
-      // Should be on detail page
-      await expect(page).toHaveURL(/\/championships\//)
-
-      // Check header elements exist
-      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
-    } else {
-      // No championships, check empty state
-      console.log('No championships found - testing empty state')
-      await expect(page.getByText(/aucun championnat/i)).toBeVisible()
-    }
+  test('empty championship list', async ({ page }) => {
+    await page.route(/\/api\/championships\?.*/, async (route) => {
+      const response = await route.fetch()
+      const payload = await response.json()
+      await route.fulfill({ response, json: { ...payload, data: [], total: 0 } })
+    })
+    await page.goto('/championships')
+    await expect(page.getByText(/Aucun élément/i).first()).toBeVisible()
+    await expect(page.getByTestId('list-row')).toHaveCount(0)
   })
 
   test('3. Championship detail - Header component', async ({ page }) => {
