@@ -1,7 +1,9 @@
 # Chaos über die Weichentaste zuordnen
 
-Bei dieser Anlage erkennt der Cockpit-XP-CU-Adapter den Dreifachklick
-am Wireless-Regler. Er simuliert einen Druck auf START und meldet die
+Gruppe 3 ist auf dieser Anlage für Cockpit-XP reserviert, auch wenn die Chaos-Strafe deaktiviert ist.
+Beim Vergleich an Regler 1 lösten vier schnelle Klicks auf die Weichentaste mit und ohne Gas aus. Drei Klicks reichten bei diesen Versuchen nicht. Die Klickzahl hängt vom Adapter ab.
+
+Der Cockpit-XP-CU-Adapter erkennt die Klickfolge am Wireless-Regler. Er simuliert einen Druck auf START und meldet die
 Regler-ID über die CU an RaceHubOS. Die beiden Meldungen können in
 unterschiedlicher Reihenfolge eintreffen.
 
@@ -39,9 +41,3 @@ der Taste. Die Reparaturzeit läuft je nach Einstellung ab Boxenaufenthalt
 oder erkanntem Tankanstieg in der Box. Sie misst keinen langen Tastendruck.
 
 [Herstellerdokumentation zum Cockpit-XP-CU-Adapter](https://wiki.cockpit-xp.de/dokuwiki/doku.php?id=cockpit-xp%3Ahardware%3Acockpit%3Acuadapter)
-
-## Separater Reparaturstopp
-
-Unter „Reparatur starten“ die Option „Automatisch bei Einfahrt · Tanken erst beim nächsten Stopp“ wählen. Die Reparatur beginnt auch bei vollem Tank. Das Schlagschraubergeräusch ertönt bei aktivierter Boxenakustik zum Reparaturbeginn. Nach dem Countdown ohne Tanken ausfahren. Erst die Ausfahrt gibt die ursprüngliche Geschwindigkeit frei.
-
-Die CU kann die Weichentaste nicht für einzelne Fahrer sperren. Ein gemessener Tankanstieg bis einschließlich der Ausfahrt macht den gesamten Stopp ungültig. Die Reparatur beginnt beim nächsten Besuch von vorn. Auch eine zu kurze Standzeit reicht nicht aus. Eine Lücke von mehr als 1,5 Sekunden zwischen Statusmeldungen unterbricht die Zeitmessung.

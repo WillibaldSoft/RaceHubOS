@@ -655,3 +655,30 @@ test("Ein dauerhaftes Bit ab Start/Ziel löst keine Reparatur aus", async () => 
   await flush();
   assert.equal(p.view().length, 0);
 });
+test("Gruppe 3 bleibt auch bei abgeschalteter Strafe für Chaos reserviert", async () => {
+  const { sync, id } = watch({ mode: "off" });
+  sync.sectorTimingEnabled = true;
+  const seen = [];
+  sync.sectors.push = (e) => seen.push(e.sector);
+  await id();
+  assert.deepEqual(seen, []);
+  await sync.handleTimerEvent({ controller: 0, sector: 2, timestamp: 2000 });
+  assert.deepEqual(seen, [2]);
+});
+test("Virtuelle Fahrer können nur Rundenstrafen übernehmen", async () => {
+  for (const mode of ["pit", "lap"]) {
+    const { sync, drivers, tick, id, p } = watch({ mode });
+    drivers[1].driverId = "bot";
+    sync.bots = {
+      profiles: new Map([["bot", { mode: "track" }]]),
+      timer() {},
+      status() {},
+    };
+    await id();
+    tick(1);
+    const choice = p.monitor.manual();
+    assert.equal(choice.drivers[1].active, mode === "lap");
+    assert.equal(p.monitor.assign(choice.token, 3), mode === "lap");
+    assert.equal(p.cars.has(3), mode === "lap");
+  }
+});

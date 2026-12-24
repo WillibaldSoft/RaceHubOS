@@ -44,6 +44,7 @@ export class VirtualController {
       !this.sync.bots?.releasing &&
       !this.sync.bots?.needsRecovery &&
       !this.sync.bots?.checking &&
+      !this.sync.sessionService?.cockpitBusy &&
       !this.sync.sessionService?.isActive() &&
       !this.sync.chaos?.cars?.size
     );

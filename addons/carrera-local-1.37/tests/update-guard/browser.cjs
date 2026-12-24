@@ -447,6 +447,19 @@ async function api(q) {
     sectors: (await callApi("sector-timing")).data.enabled,
     config: (await callApi("virtual-drivers/profiles")).profiles.find(d => d.id === pilotId).config,
   });
+  const Database = require('better-sqlite3');
+  const zip = new (require('jszip'))();
+  const master = new Database(':memory:');
+  master.exec("CREATE TABLE DriverItems (Driver TEXT); CREATE TABLE CarItems (Car TEXT); CREATE TABLE CourseItems (Course TEXT); INSERT INTO DriverItems VALUES ('Testfahrer XP')");
+  zip.file('Database.SQLite/CPV2Stamm', master.serialize());
+  master.close();
+  const form = new FormData();
+  form.set('file', new Blob([await zip.generateAsync({type:'nodebuffer'})]), 'probe.zip');
+  const response = await fetch(process.env.GUARD_BASE_URL + '/api/data/cockpit/preview', {method:'POST', body:form});
+  const imported = await response.json();
+  assert(response.ok, imported.error);
+  assert.equal(imported.data.rows.drivers[0].data.name, 'Testfahrer XP');
+  ok("cockpit-worker-preview");
   const original = await settingsSnapshot();
   const archive = await callApi("data/backup", "POST", {});
   const backup = await callApi("data/download/" + archive.id);

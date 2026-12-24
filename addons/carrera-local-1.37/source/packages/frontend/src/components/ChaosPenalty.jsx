@@ -158,7 +158,9 @@ export function ChaosControl() {
                     {trigger
                       ? "Auslöser"
                       : !d.active
-                        ? "Nicht aktiv"
+                        ? d.pitExcluded
+                          ? "Virtuell · keine Boxenstrafe"
+                          : "Nicht aktiv"
                         : selected
                           ? "Strafe zugeordnet"
                           : "Strafe zuweisen"}

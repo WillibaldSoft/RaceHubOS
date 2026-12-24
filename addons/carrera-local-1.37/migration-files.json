@@ -1,0 +1,1658 @@
+[
+  {
+    "path": "packages/backend/src/cli/sim.js",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/backend/src/cli/sim.js"
+  },
+  {
+    "path": "packages/backend/src/data/offlineVoices.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/data/offlineVoices.json"
+  },
+  {
+    "path": "packages/backend/src/lib/addons.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/addons.js"
+  },
+  {
+    "path": "packages/backend/src/lib/carreraCatalog.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/carreraCatalog.js"
+  },
+  {
+    "path": "packages/backend/src/lib/carreraTyres.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/carreraTyres.js"
+  },
+  {
+    "path": "packages/backend/src/lib/catalog.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/catalog.js"
+  },
+  {
+    "path": "packages/backend/src/lib/catalogAddonImport.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/catalogAddonImport.js"
+  },
+  {
+    "path": "packages/backend/src/lib/cockpitArchive.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/cockpitArchive.js"
+  },
+  {
+    "path": "packages/backend/src/lib/cockpitCatalog.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/cockpitCatalog.js"
+  },
+  {
+    "path": "packages/backend/src/lib/cockpitImport.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/cockpitImport.js"
+  },
+  {
+    "path": "packages/backend/src/lib/cockpitMappers.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/cockpitMappers.js"
+  },
+  {
+    "path": "packages/backend/src/lib/cuDiagnosis.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/cuDiagnosis.js"
+  },
+  {
+    "path": "packages/backend/src/lib/dataBackup.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/dataBackup.js"
+  },
+  {
+    "path": "packages/backend/src/lib/frontendRouter.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/frontendRouter.js"
+  },
+  {
+    "path": "packages/backend/src/lib/hornbyCatalogImport.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/hornbyCatalogImport.js"
+  },
+  {
+    "path": "packages/backend/src/lib/nobleAdapter.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/nobleAdapter.js"
+  },
+  {
+    "path": "packages/backend/src/lib/offlineVoices.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/offlineVoices.js"
+  },
+  {
+    "path": "packages/backend/src/lib/piperPaths.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/piperPaths.js"
+  },
+  {
+    "path": "packages/backend/src/lib/piperSpeech.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/piperSpeech.js"
+  },
+  {
+    "path": "packages/backend/src/lib/piperVoices.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/piperVoices.js"
+  },
+  {
+    "path": "packages/backend/src/lib/piperWorker.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/piperWorker.js"
+  },
+  {
+    "path": "packages/backend/src/lib/scalextricCatalog.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/scalextricCatalog.js"
+  },
+  {
+    "path": "packages/backend/src/lib/sectorTiming.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/sectorTiming.js"
+  },
+  {
+    "path": "packages/backend/src/lib/voiceGain.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/lib/voiceGain.js"
+  },
+  {
+    "path": "packages/backend/src/routes/addons.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/routes/addons.js"
+  },
+  {
+    "path": "packages/backend/src/routes/bluetooth.js",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/backend/src/routes/bluetooth.js"
+  },
+  {
+    "path": "packages/backend/src/routes/cars.js",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/backend/src/routes/cars.js"
+  },
+  {
+    "path": "packages/backend/src/routes/catalog.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/routes/catalog.js"
+  },
+  {
+    "path": "packages/backend/src/routes/catalogAddon.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/routes/catalogAddon.js"
+  },
+  {
+    "path": "packages/backend/src/routes/cockpit.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/routes/cockpit.js"
+  },
+  {
+    "path": "packages/backend/src/routes/data.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/routes/data.js"
+  },
+  {
+    "path": "packages/backend/src/routes/legacyCockpit.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/routes/legacyCockpit.js"
+  },
+  {
+    "path": "packages/backend/src/routes/preferences.js",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/backend/src/routes/preferences.js"
+  },
+  {
+    "path": "packages/backend/src/routes/sectorTiming.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/routes/sectorTiming.js"
+  },
+  {
+    "path": "packages/backend/src/routes/tracks.js",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/backend/src/routes/tracks.js"
+  },
+  {
+    "path": "packages/backend/src/routes/voice.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/routes/voice.js"
+  },
+  {
+    "path": "packages/backend/src/services/CuRecovery.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/services/CuRecovery.js"
+  },
+  {
+    "path": "packages/backend/src/services/SessionService.js",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/backend/src/services/SessionService.js"
+  },
+  {
+    "path": "packages/backend/src/services/SyncService.js",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/backend/src/services/SyncService.js"
+  },
+  {
+    "path": "packages/backend/src/services/ble.js",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/backend/src/services/ble.js"
+  },
+  {
+    "path": "packages/backend/src/services/bleBluez.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/services/bleBluez.js"
+  },
+  {
+    "path": "packages/backend/src/services/bluezBridge.py",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/backend/src/services/bluezBridge.py"
+  },
+  {
+    "path": "packages/backend/src/services/controlUnit.js",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/backend/src/services/controlUnit.js"
+  },
+  {
+    "path": "packages/backend/src/services/simulator.js",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/backend/src/services/simulator.js"
+  },
+  {
+    "path": "packages/frontend/src/App.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/App.jsx"
+  },
+  {
+    "path": "packages/frontend/src/addons/CatalogAddonSettings.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/addons/CatalogAddonSettings.jsx"
+  },
+  {
+    "path": "packages/frontend/src/addons/FeatureContext.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/addons/FeatureContext.jsx"
+  },
+  {
+    "path": "packages/frontend/src/addons/FeatureSettings.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/addons/FeatureSettings.jsx"
+  },
+  {
+    "path": "packages/frontend/src/addons/FeatureState.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/addons/FeatureState.js"
+  },
+  {
+    "path": "packages/frontend/src/addons/TrackPlannerHost.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/addons/TrackPlannerHost.jsx"
+  },
+  {
+    "path": "packages/frontend/src/addons/useCatalogAddon.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/addons/useCatalogAddon.js"
+  },
+  {
+    "path": "packages/frontend/src/addons/useCatalogAddonTranslation.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/addons/useCatalogAddonTranslation.js"
+  },
+  {
+    "path": "packages/frontend/src/components/AppSidebar.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/components/AppSidebar.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/BackendStatusPopup.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/components/BackendStatusPopup.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/CockpitHistory.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/CockpitHistory.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/CuConnectionNotice.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/CuConnectionNotice.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/DataSettings.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/DataSettings.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/DriverDisplays.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/components/DriverDisplays.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/ErrorBoundary.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/ErrorBoundary.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/ImageCropper.jsx",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/components/ImageCropper.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/Layout.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/components/Layout.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/NavigationSettings.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/NavigationSettings.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/NavigationSymbols.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/NavigationSymbols.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/RecordDisplays.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/components/RecordDisplays.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/balancing/BalancingChart.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/components/balancing/BalancingChart.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/balancing/BalancingStandings.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/components/balancing/BalancingStandings.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/car/CarTyres.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/car/CarTyres.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/car/CarreraCatalog.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/car/CarreraCatalog.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/car/CatalogLookup.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/car/CatalogLookup.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/car/CatalogSourceLookup.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/car/CatalogSourceLookup.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/car/ManualCatalogTransfer.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/car/ManualCatalogTransfer.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/championship/ChampionshipHeader.jsx",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/components/championship/ChampionshipHeader.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/championship/ChampionshipResults.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/components/championship/ChampionshipResults.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/championship/SessionSection.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/components/championship/SessionSection.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/championship/StandingsTabs.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/components/championship/StandingsTabs.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/config/OfflineVoiceSettings.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/config/OfflineVoiceSettings.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/crud/EmptyState.jsx",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/components/crud/EmptyState.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/crud/FormModal.jsx",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/components/crud/FormModal.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/crud/PageHeader.jsx",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/components/crud/PageHeader.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/crud/PhotoUploadField.jsx",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/components/crud/PhotoUploadField.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/FuelPanel.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/FuelPanel.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/GapDisplay.jsx",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/components/race/GapDisplay.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/LapAverageSpeed.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/LapAverageSpeed.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/LapTime.jsx",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/components/race/LapTime.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/PitAdvicePanel.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/PitAdvicePanel.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/PitAdviceSettings.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/PitAdviceSettings.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/Podium.jsx",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/components/race/Podium.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/RaceAlertsSettings.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/RaceAlertsSettings.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/RaceCanvas.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/RaceCanvas.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/RaceScreen.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/RaceScreen.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/RaceScreenSettingsCard.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/RaceScreenSettingsCard.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/RaceSounds.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/RaceSounds.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/RaceSoundsSettings.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/RaceSoundsSettings.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/RaceStartSound.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/RaceStartSound.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/SectorTimingPanel.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/SectorTimingPanel.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/SectorTimingSettings.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/SectorTimingSettings.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/SessionLeaderboard.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/components/race/SessionLeaderboard.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/TrackExtras.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/TrackExtras.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/session/SessionControls.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/session/SessionControls.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/useLiveCuTelemetry.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/useLiveCuTelemetry.js"
+  },
+  {
+    "path": "packages/frontend/src/components/race/usePitAdvice.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/usePitAdvice.js"
+  },
+  {
+    "path": "packages/frontend/src/components/race/useSectorTiming.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/race/useSectorTiming.js"
+  },
+  {
+    "path": "packages/frontend/src/components/tracks/AntiCollisionMarker.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/tracks/AntiCollisionMarker.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/tracks/PitSwitchDetail.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/tracks/PitSwitchDetail.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/tracks/RailRequirementsTable.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/tracks/RailRequirementsTable.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/tracks/RailSlotPaths.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/tracks/RailSlotPaths.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/tracks/SavedRoomPlan.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/tracks/SavedRoomPlan.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/tracks/TrackImageExport.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/tracks/TrackImageExport.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/tracks/TrackLaneLengths.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/tracks/TrackLaneLengths.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/tracks/TrackPlanPreview.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/tracks/TrackPlanPreview.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/tracks/TrackPlanSummary.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/tracks/TrackPlanSummary.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/tracks/TrackThumbnail.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/tracks/TrackThumbnail.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/tracks/TrackUnitDetails.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/tracks/TrackUnitDetails.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/tracks/pitlaneComponents.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/tracks/pitlaneComponents.js"
+  },
+  {
+    "path": "packages/frontend/src/components/tracks/trackPartAppearance.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/tracks/trackPartAppearance.js"
+  },
+  {
+    "path": "packages/frontend/src/components/tracks/trackPartLabel.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/components/tracks/trackPartLabel.js"
+  },
+  {
+    "path": "packages/frontend/src/components/ui/Modal.jsx",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/components/ui/Modal.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/ui/StartLights.jsx",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/components/ui/StartLights.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/ui/data-table.jsx",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/components/ui/data-table.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/ui/filter-header.jsx",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/components/ui/filter-header.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/ui/list-page.jsx",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/components/ui/list-page.jsx"
+  },
+  {
+    "path": "packages/frontend/src/context/DeviceContext.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/context/DeviceContext.jsx"
+  },
+  {
+    "path": "packages/frontend/src/context/RaceAlertsContext.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/context/RaceAlertsContext.jsx"
+  },
+  {
+    "path": "packages/frontend/src/context/SessionContext.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/context/SessionContext.jsx"
+  },
+  {
+    "path": "packages/frontend/src/context/VoiceContext.jsx",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/context/VoiceContext.jsx"
+  },
+  {
+    "path": "packages/frontend/src/hooks/useCuStatus.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/hooks/useCuStatus.js"
+  },
+  {
+    "path": "packages/frontend/src/hooks/useFuelTelemetry.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/hooks/useFuelTelemetry.js"
+  },
+  {
+    "path": "packages/frontend/src/i18n/extensionMessages.mjs",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/extensionMessages.mjs"
+  },
+  {
+    "path": "packages/frontend/src/i18n/extensions.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/extensions.js"
+  },
+  {
+    "path": "packages/frontend/src/i18n/index.js",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/i18n/index.js"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/de/addons.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/de/addons.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/de/catalog.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/de/catalog.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/de/catalogAddon.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/de/catalogAddon.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/de/cockpit.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/de/cockpit.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/de/common.json",
+    "kind": "source",
+    "integration": "merged",
+    "location": "source/packages/frontend/src/i18n/locales/de/common.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/de/extensions.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/de/extensions.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/de/layout.json",
+    "kind": "source",
+    "integration": "replacement",
+    "location": "source/packages/frontend/src/i18n/locales/de/layout.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/de/offlineVoices.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/de/offlineVoices.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/de/pitAdvice.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/de/pitAdvice.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/de/race.json",
+    "kind": "source",
+    "integration": "merged",
+    "location": "source/packages/frontend/src/i18n/locales/de/race.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/de/raceScreens.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/de/raceScreens.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/de/sectorTiming.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/de/sectorTiming.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/de/settings.json",
+    "kind": "source",
+    "integration": "merged",
+    "location": "source/packages/frontend/src/i18n/locales/de/settings.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/de/tracks.json",
+    "kind": "source",
+    "integration": "merged",
+    "location": "source/packages/frontend/src/i18n/locales/de/tracks.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/en/addons.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/en/addons.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/en/catalog.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/en/catalog.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/en/catalogAddon.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/en/catalogAddon.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/en/cockpit.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/en/cockpit.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/en/common.json",
+    "kind": "source",
+    "integration": "merged",
+    "location": "source/packages/frontend/src/i18n/locales/en/common.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/en/extensions.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/en/extensions.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/en/layout.json",
+    "kind": "source",
+    "integration": "replacement",
+    "location": "source/packages/frontend/src/i18n/locales/en/layout.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/en/offlineVoices.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/en/offlineVoices.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/en/pitAdvice.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/en/pitAdvice.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/en/race.json",
+    "kind": "source",
+    "integration": "merged",
+    "location": "source/packages/frontend/src/i18n/locales/en/race.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/en/raceScreens.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/en/raceScreens.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/en/sectorTiming.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/en/sectorTiming.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/en/settings.json",
+    "kind": "source",
+    "integration": "merged",
+    "location": "source/packages/frontend/src/i18n/locales/en/settings.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/en/tracks.json",
+    "kind": "source",
+    "integration": "merged",
+    "location": "source/packages/frontend/src/i18n/locales/en/tracks.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/fr/addons.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/fr/addons.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/fr/catalog.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/fr/catalog.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/fr/catalogAddon.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/fr/catalogAddon.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/fr/cockpit.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/fr/cockpit.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/fr/common.json",
+    "kind": "source",
+    "integration": "merged",
+    "location": "source/packages/frontend/src/i18n/locales/fr/common.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/fr/extensions.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/fr/extensions.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/fr/layout.json",
+    "kind": "source",
+    "integration": "replacement",
+    "location": "source/packages/frontend/src/i18n/locales/fr/layout.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/fr/offlineVoices.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/fr/offlineVoices.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/fr/pitAdvice.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/fr/pitAdvice.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/fr/race.json",
+    "kind": "source",
+    "integration": "merged",
+    "location": "source/packages/frontend/src/i18n/locales/fr/race.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/fr/raceScreens.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/fr/raceScreens.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/fr/sectorTiming.json",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/locales/fr/sectorTiming.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/fr/settings.json",
+    "kind": "source",
+    "integration": "merged",
+    "location": "source/packages/frontend/src/i18n/locales/fr/settings.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/locales/fr/tracks.json",
+    "kind": "source",
+    "integration": "merged",
+    "location": "source/packages/frontend/src/i18n/locales/fr/tracks.json"
+  },
+  {
+    "path": "packages/frontend/src/i18n/raceScreens.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/i18n/raceScreens.js"
+  },
+  {
+    "path": "packages/frontend/src/lib/dataRestoreReceipt.mjs",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/dataRestoreReceipt.mjs"
+  },
+  {
+    "path": "packages/frontend/src/lib/deviceSnapshot.mjs",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/deviceSnapshot.mjs"
+  },
+  {
+    "path": "packages/frontend/src/lib/formatDecimal.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/formatDecimal.js"
+  },
+  {
+    "path": "packages/frontend/src/lib/fuelTelemetry.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/fuelTelemetry.js"
+  },
+  {
+    "path": "packages/frontend/src/lib/fuelTelemetry.mjs",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/fuelTelemetry.mjs"
+  },
+  {
+    "path": "packages/frontend/src/lib/navItems.js",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/lib/navItems.js"
+  },
+  {
+    "path": "packages/frontend/src/lib/navigationAppearance.mjs",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/navigationAppearance.mjs"
+  },
+  {
+    "path": "packages/frontend/src/lib/piperPlayer.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/piperPlayer.js"
+  },
+  {
+    "path": "packages/frontend/src/lib/piperSelection.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/piperSelection.js"
+  },
+  {
+    "path": "packages/frontend/src/lib/pitAdvice.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/pitAdvice.js"
+  },
+  {
+    "path": "packages/frontend/src/lib/pitPlan.mjs",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/pitPlan.mjs"
+  },
+  {
+    "path": "packages/frontend/src/lib/raceAlerts.mjs",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/raceAlerts.mjs"
+  },
+  {
+    "path": "packages/frontend/src/lib/raceScreen.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/raceScreen.js"
+  },
+  {
+    "path": "packages/frontend/src/lib/raceScreen.mjs",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/raceScreen.mjs"
+  },
+  {
+    "path": "packages/frontend/src/lib/raceScreenStorage.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/raceScreenStorage.js"
+  },
+  {
+    "path": "packages/frontend/src/lib/raceSounds.mjs",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/raceSounds.mjs"
+  },
+  {
+    "path": "packages/frontend/src/lib/recoverView.mjs",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/recoverView.mjs"
+  },
+  {
+    "path": "packages/frontend/src/lib/refuellingSound.mjs",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/refuellingSound.mjs"
+  },
+  {
+    "path": "packages/frontend/src/lib/speech.js",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/lib/speech.js"
+  },
+  {
+    "path": "packages/frontend/src/lib/speechDuration.mjs",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/speechDuration.mjs"
+  },
+  {
+    "path": "packages/frontend/src/lib/speechTime.mjs",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/speechTime.mjs"
+  },
+  {
+    "path": "packages/frontend/src/lib/startShot.mjs",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/startShot.mjs"
+  },
+  {
+    "path": "packages/frontend/src/lib/voicePreferences.mjs",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/lib/voicePreferences.mjs"
+  },
+  {
+    "path": "packages/frontend/src/main.jsx",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/main.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/BalancingPage.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/pages/BalancingPage.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/CarProfile.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/pages/CarProfile.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/Cars.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/pages/Cars.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/Catalog.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/pages/Catalog.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/ChampionshipDetail.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/pages/ChampionshipDetail.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/Dashboard.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/pages/Dashboard.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/Displays.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/pages/Displays.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/DriverProfile.jsx",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/frontend/src/pages/DriverProfile.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/Drivers.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/pages/Drivers.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/FreeSessionPage.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/pages/FreeSessionPage.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/Import.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/pages/Import.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/RaceScreenSettings.jsx",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/frontend/src/pages/RaceScreenSettings.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/SessionDetail.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/pages/SessionDetail.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/Settings.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/pages/Settings.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/Stats.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/pages/Stats.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/Test.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/pages/Test.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/TrackProfile.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/pages/TrackProfile.jsx"
+  },
+  {
+    "path": "packages/frontend/src/pages/Tracks.jsx",
+    "kind": "override",
+    "integration": "replacement",
+    "location": "overrides/packages/frontend/src/pages/Tracks.jsx"
+  },
+  {
+    "path": "packages/shared/src/carScale.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/carScale.js"
+  },
+  {
+    "path": "packages/shared/src/carreraTrackCatalog.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/carreraTrackCatalog.js"
+  },
+  {
+    "path": "packages/shared/src/catalogReference.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/catalogReference.js"
+  },
+  {
+    "path": "packages/shared/src/cuStart.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/cuStart.js"
+  },
+  {
+    "path": "packages/shared/src/curveDynamics.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/curveDynamics.js"
+  },
+  {
+    "path": "packages/shared/src/detailedTrackSearch.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/detailedTrackSearch.js"
+  },
+  {
+    "path": "packages/shared/src/freeTrackEditing.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/freeTrackEditing.js"
+  },
+  {
+    "path": "packages/shared/src/index.js",
+    "kind": "override",
+    "integration": "merged",
+    "location": "overrides/packages/shared/src/index.js"
+  },
+  {
+    "path": "packages/shared/src/newTrackPatterns.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/newTrackPatterns.js"
+  },
+  {
+    "path": "packages/shared/src/pitlaneEditing.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/pitlaneEditing.js"
+  },
+  {
+    "path": "packages/shared/src/railInventory.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/railInventory.js"
+  },
+  {
+    "path": "packages/shared/src/railInventoryManagement.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/railInventoryManagement.js"
+  },
+  {
+    "path": "packages/shared/src/roomConfiguration.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/roomConfiguration.js"
+  },
+  {
+    "path": "packages/shared/src/roomPlanner.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/roomPlanner.js"
+  },
+  {
+    "path": "packages/shared/src/softyExtraGeometry.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/softyExtraGeometry.js"
+  },
+  {
+    "path": "packages/shared/src/softyNativeCatalog.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/softyNativeCatalog.js"
+  },
+  {
+    "path": "packages/shared/src/softyNativeImport.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/softyNativeImport.js"
+  },
+  {
+    "path": "packages/shared/src/softyRoyal.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/softyRoyal.js"
+  },
+  {
+    "path": "packages/shared/src/specialTrackGeometry.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/specialTrackGeometry.js"
+  },
+  {
+    "path": "packages/shared/src/speedDisplay.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/speedDisplay.js"
+  },
+  {
+    "path": "packages/shared/src/trackAssemblies.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/trackAssemblies.js"
+  },
+  {
+    "path": "packages/shared/src/trackBorderConnections.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/trackBorderConnections.js"
+  },
+  {
+    "path": "packages/shared/src/trackBorderGeometry.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/trackBorderGeometry.js"
+  },
+  {
+    "path": "packages/shared/src/trackBorders.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/trackBorders.js"
+  },
+  {
+    "path": "packages/shared/src/trackConnections.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/trackConnections.js"
+  },
+  {
+    "path": "packages/shared/src/trackDrawLayers.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/trackDrawLayers.js"
+  },
+  {
+    "path": "packages/shared/src/trackEditing.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/trackEditing.js"
+  },
+  {
+    "path": "packages/shared/src/trackPlan.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/trackPlan.js"
+  },
+  {
+    "path": "packages/shared/src/trackPlannerTools.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/trackPlannerTools.js"
+  },
+  {
+    "path": "packages/shared/src/trackRectangleSelection.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/trackRectangleSelection.js"
+  },
+  {
+    "path": "packages/shared/src/trackTrk.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/trackTrk.js"
+  },
+  {
+    "path": "packages/shared/src/trackUnitGeometry.js",
+    "kind": "source",
+    "integration": "added",
+    "location": "source/packages/shared/src/trackUnitGeometry.js"
+  },
+  {
+    "path": "packages/backend/src/lib/prisma.js",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/backend/src/lib/prisma.js"
+  },
+  {
+    "path": "packages/backend/src/lib/update.js",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/backend/src/lib/update.js"
+  },
+  {
+    "path": "packages/backend/src/server/coreRoutes.js",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/backend/src/server/coreRoutes.js"
+  },
+  {
+    "path": "packages/backend/src/server/services.js",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/backend/src/server/services.js"
+  },
+  {
+    "path": "packages/backend/src/server/autoConnect.js",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/backend/src/server/autoConnect.js"
+  },
+  {
+    "path": "packages/backend/src/server/sockets.js",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/backend/src/server/sockets.js"
+  },
+  {
+    "path": "packages/frontend/src/pageRoutes.js",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/pageRoutes.js"
+  },
+  {
+    "path": "packages/frontend/src/hooks/usePagedList.js",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/hooks/usePagedList.js"
+  },
+  {
+    "path": "packages/frontend/src/hooks/useSessionActions.js",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/hooks/useSessionActions.js"
+  },
+  {
+    "path": "packages/frontend/src/components/balancing/BalancingStandingRow.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/balancing/BalancingStandingRow.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/settings/VoiceSettings.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/settings/VoiceSettings.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/track/TrackCard.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/track/TrackCard.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/track/trackColumns.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/track/trackColumns.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/track/TrackFormModal.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/track/TrackFormModal.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/SessionBoard.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/race/SessionBoard.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/dashboard/DriverLeaderboardCard.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/dashboard/DriverLeaderboardCard.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/dashboard/TopLapsCard.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/dashboard/TopLapsCard.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/driver/driverColumns.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/driver/driverColumns.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/driver/DriverCard.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/driver/DriverCard.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/sessionDetail/SessionLapHistory.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/sessionDetail/SessionLapHistory.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/sessionDetail/SessionResults.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/sessionDetail/SessionResults.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/car/CarIdentity.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/car/CarIdentity.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/car/carColumns.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/car/carColumns.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/car/CarFormModal.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/car/CarFormModal.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/championship/session/StartButton.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/championship/session/StartButton.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/championship/session/SessionActions.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/championship/session/SessionActions.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/championship/session/ControllersTable.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/championship/session/ControllersTable.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/championship/standings/StandingRow.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/championship/standings/StandingRow.jsx"
+  },
+  {
+    "path": "packages/frontend/src/components/race/leaderboard/RowStats.jsx",
+    "kind": "override",
+    "integration": "merged-1.37",
+    "location": "overrides/packages/frontend/src/components/race/leaderboard/RowStats.jsx"
+  }
+]

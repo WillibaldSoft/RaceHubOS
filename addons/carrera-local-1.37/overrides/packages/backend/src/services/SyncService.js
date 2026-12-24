@@ -147,7 +147,11 @@ export class SyncService {
       return;
     this.ringPit.timer(this.sessionService,event);
     this.bots?.timer(event);
-    if (sector === 3 && this.chaos?.timer(event)) return;
+    if (sector === 3) {
+      // The local Cockpit-XP adapter owns group 3 even with penalties off.
+      this.chaos?.timer(event);
+      return;
+    }
     const session = this.sessionService;
     const running = session?.isActive() && session.sessionStatus !== "paused";
     const key = running

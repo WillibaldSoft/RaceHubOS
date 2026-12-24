@@ -372,6 +372,7 @@ export class SessionService extends EventEmitter {
     }
 
     const checkRelease = () => {
+      if (this.cockpitBusy) throw Error("Cockpit-XP verarbeitet noch Daten.");
       if (this.syncService?.bots?.needsRecovery)
         throw Error("Vor dem Start unter Virtuelle Fahrer die Reglerrückgabe und das Bremsprofil prüfen.");
     };

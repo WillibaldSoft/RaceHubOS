@@ -1,0 +1,444 @@
+generator client {
+  provider = "prisma-client-js"
+  output = "../generated/client"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Driver {
+  id                String             @id @default(cuid())
+  name              String
+  isReference       Boolean            @default(false) // Reference driver: owns every balancing lap
+  email             String?            @unique
+  img               String?
+  color             String             @default("#3B82F6")
+  deletedAt         DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  number            Int?               @unique
+  preferredCarId    String?            // Offered when the driver joins a championship
+  preferredCar      Car?               @relation("DriverPreferredCar", fields: [preferredCarId], references: [id], onDelete: SetNull)
+  divisions         DriverDivision[]
+  laps              Lap[]
+  sessions          SessionDriver[]
+  withdrawals       SessionWithdrawal[]
+  controllerConfigs      ControllerConfig[]
+  trackRecords           TrackRecord[]
+  championshipParticipants ChampionshipParticipant[]
+  extras                   DriverExtra[]
+}
+
+model Car {
+  serial String?
+  id                String             @id @default(cuid())
+  brand             String
+  model             String
+  year              Int?
+  img               String?
+  color             String             @default("#3B82F6")
+  maxSpeed          Int                @default(100)
+  brakeForce        Int                @default(50)
+  fuelCapacity      Int                @default(100)
+  // Équipement : texte libre, les pièces changent trop pour figer une liste
+  scale             String?
+  chassis           String?
+  motor             String?
+  gearRatio         String?
+  tyresFront        String?
+  tyresRear         String?
+  guide             String?
+  braids            String?
+  magnet            String?
+  notes             String?
+  // Mesures, en grammes et en millimètres
+  weightGrams       Int?
+  lengthMm          Float?
+  widthMm           Float?
+  wheelbaseMm       Float?
+  frontTrackMm      Float?
+  rearTrackMm       Float?
+  groundClearanceMm Float?
+  deletedAt         DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  laps                     Lap[]
+  sessions                 SessionDriver[]
+  withdrawals              SessionWithdrawal[]
+  controllerConfigs        ControllerConfig[]
+  trackRecords             TrackRecord[]
+  extras                   CarExtra[]
+  preferredBy              Driver[]                  @relation("DriverPreferredCar")
+  championshipParticipants ChampionshipParticipant[]
+  divisions                CarDivision[]
+}
+
+model Track {
+  id                String             @id @default(cuid())
+  name              String
+  img               String?
+  layout            String?
+  length            Float?
+  corners           Int?
+  color             String             @default("#9333ea")
+  bestLap           Float?
+  bestLapBy         String?
+  deletedAt         DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  sessions          Session[]
+  controllerConfigs ControllerConfig[]
+  trackRecords      TrackRecord[]
+  laps              Lap[]
+  championships     Championship[]
+  extras            TrackExtra[]
+}
+
+// A driver division (GOLD, SILVER…) or a car category (GT3, DTM…), by `scope`
+model Division {
+  id            String                 @id @default(cuid())
+  name          String
+  shortName     String?                // On the badge; the name without one
+  color         String                 @default("#6B7280")
+  img           String?
+  scope         String                 // driver | car — @racehubos/shared
+  order         Int                    @default(0) // Rank: 1 is the highest
+  deletedAt     DateTime?
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  drivers       DriverDivision[]
+  cars          CarDivision[]
+  championships ChampionshipDivision[]
+  extras        DivisionExtra[]
+}
+
+model DriverDivision {
+  driverId   String
+  divisionId String
+  createdAt  DateTime @default(now()) // Since when
+  driver     Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  division   Division @relation(fields: [divisionId], references: [id], onDelete: Cascade)
+
+  @@id([driverId, divisionId])
+  @@index([divisionId])
+}
+
+model CarDivision {
+  carId      String
+  divisionId String
+  createdAt  DateTime @default(now())
+  car        Car      @relation(fields: [carId], references: [id], onDelete: Cascade)
+  division   Division @relation(fields: [divisionId], references: [id], onDelete: Cascade)
+
+  @@id([carId, divisionId])
+  @@index([divisionId])
+}
+
+// The divisions and categories a championship is run for: they narrow its drivers and cars
+model ChampionshipDivision {
+  championshipId String
+  divisionId     String
+  createdAt      DateTime     @default(now())
+  championship   Championship @relation(fields: [championshipId], references: [id], onDelete: Cascade)
+  division       Division     @relation(fields: [divisionId], references: [id], onDelete: Cascade)
+
+  @@id([championshipId, divisionId])
+  @@index([divisionId])
+}
+
+model Championship {
+  id                String                   @id @default(cuid())
+  name              String
+  season            String
+  status            String                   @default("planned") // planned | active | finished — @racehubos/shared
+  trackId           String?
+  mode              String                   @default("manual") // manual | auto — @racehubos/shared
+  driversPerQualif  Int?                     // 2-6, only for auto mode
+  driversPerRace    Int?                     // 2-6, only for auto mode
+  qualifMaxDuration Int?                     // ms, shared config for all qualif sessions
+  qualifMaxLaps     Int?
+  raceMaxDuration   Int?                     // ms, shared config for all race sessions
+  raceMaxLaps       Int?
+  deletedAt         DateTime?
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+  sessions          Session[]
+  participants      ChampionshipParticipant[]
+  track             Track?                   @relation(fields: [trackId], references: [id])
+  extras            ChampionshipExtra[]
+  divisions         ChampionshipDivision[]
+}
+
+model Session {
+  id             String          @id @default(cuid())
+  name           String?
+  type           String          // practice | qualif | race | balancing — @racehubos/shared
+  trackId        String
+  championshipId String?
+  fuelMode       String          @default("OFF") // OFF | ON — @racehubos/shared
+  status         String          @default("draft") // draft | ready | active | paused | finishing | finished — @racehubos/shared
+  maxDuration    Int?            // Session max duration in ms
+  maxLaps        Int?
+  gracePeriod    Int?            // Grace period after leader finishes (ms), default 30000
+  pauses         String?         // JSON: [{ start: timestamp, end: timestamp | null }]
+  startedAt      DateTime?
+  finishingAt    DateTime?       // When grace period started
+  finishedAt     DateTime?
+  deletedAt      DateTime?
+  syncedAt       DateTime?
+  cuVersion      String?
+  cuFuelMode     Boolean?
+  cuRealMode     Boolean?
+  cuPitLane      Boolean?
+  cuLapCounter   Boolean?
+  cuNumCars      Int?
+  order          Int             @default(0)       // Display order within championship
+  autoGroup      Int?                              // Group index for auto championships
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  laps           Lap[]
+  championship   Championship?   @relation(fields: [championshipId], references: [id])
+  track          Track           @relation(fields: [trackId], references: [id])
+  drivers        SessionDriver[]
+  withdrawals    SessionWithdrawal[]
+  trackRecords   TrackRecord[]
+  extras         SessionExtra[]
+}
+
+model SessionDriver {
+  id              String   @id @default(cuid())
+  sessionId       String
+  driverId        String?  // Optional for draft configs
+  carId           String?  // Optional for draft configs
+  controller      Int      // 0-5 (CU address)
+  position        Int?
+  gridPos         Int?
+  finalPos        Int?
+  lapsAtFinishing Int?     // Snapshot of laps when grace period started
+  totalLaps       Int      @default(0)
+  totalTime       Int      @default(0) // ms
+  bestLapTime     Int?     // Best lap time in ms
+  lastLapTime     Int?     // Last lap time in ms
+  isDNF           Boolean  @default(false)
+  deletedAt       DateTime?
+  car             Car?     @relation(fields: [carId], references: [id])
+  driver          Driver?  @relation(fields: [driverId], references: [id])
+  session         Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, controller])
+}
+
+// A championship participant who left after racing: DNF in this session they were entered in
+model SessionWithdrawal {
+  id        String   @id @default(cuid())
+  sessionId String
+  driverId  String
+  carId     String?
+  createdAt DateTime @default(now())
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  driver    Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  car       Car?     @relation(fields: [carId], references: [id], onDelete: SetNull)
+
+  @@unique([sessionId, driverId])
+}
+
+model Lap {
+  id            String    @id @default(cuid())
+  sessionId     String
+  trackId       String
+  driverId      String?
+  carId         String
+  controller    Int       // 0-5 (CU address)
+  phase         String
+  lapNumber     Int
+  lapTime       Float
+  sector1       Float?
+  sector2       Float?
+  sector3       Float?
+  deletedAt     DateTime?
+  timestamp     DateTime  @default(now())
+  car           Car       @relation(fields: [carId], references: [id])
+  driver        Driver?   @relation(fields: [driverId], references: [id])
+  session       Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  track         Track     @relation(fields: [trackId], references: [id])
+
+  @@index([sessionId, driverId])
+  @@index([sessionId, lapTime])
+  @@index([sessionId, phase])
+  @@index([sessionId, deletedAt])
+  @@index([trackId, driverId, lapTime])
+}
+
+
+model ControllerConfig {
+  id         String   @id @default(cuid())
+  controller Int      // 0-5 (CU address)
+  driverId   String?
+  carId      String?
+  trackId    String
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  driver Driver? @relation(fields: [driverId], references: [id])
+  car    Car?    @relation(fields: [carId], references: [id])
+  track  Track   @relation(fields: [trackId], references: [id])
+
+  @@unique([trackId, controller])
+}
+
+model TrackRecord {
+  id        String   @id @default(cuid())
+  trackId   String
+  driverId  String
+  carId     String
+  lapTime   Float
+  sessionId String?
+  deletedAt DateTime?
+  setAt     DateTime @default(now())
+
+  track   Track    @relation(fields: [trackId], references: [id])
+  driver  Driver   @relation(fields: [driverId], references: [id])
+  car     Car      @relation(fields: [carId], references: [id])
+  session Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@unique([trackId, driverId, carId])
+}
+
+model ChampionshipParticipant {
+  id             String       @id @default(cuid())
+  championshipId String
+  driverId       String
+  carId          String?      // The car the driver runs in this championship's sessions
+  order          Int          @default(0)
+  deletedAt      DateTime?    // Unlinked from the championship; the driver stays readable
+  createdAt      DateTime     @default(now())
+
+  championship Championship @relation(fields: [championshipId], references: [id], onDelete: Cascade)
+  driver       Driver       @relation(fields: [driverId], references: [id])
+  car          Car?         @relation(fields: [carId], references: [id], onDelete: SetNull)
+
+  @@unique([championshipId, driverId])
+}
+
+model Device {
+  id            String    @id @default(cuid())
+  address       String    @unique
+  name          String
+  type          String    @default("cu") // simulator | cu
+  lastConnected DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Preference {
+  key       String   @id
+  value     String   // JSON
+  updatedAt DateTime @updatedAt
+}
+
+// Add-on fields on core records — docs/ADDONS.md § Extra fields on core records.
+// One row per record and per add-on, so an add-on can only ever overwrite its own fields.
+
+model DriverExtra {
+  driverId  String
+  addon     String   // add-on id
+  data      String   @default("{}") // JSON object: this add-on's fields only
+  updatedAt DateTime @default(now()) @updatedAt
+  driver    Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@id([driverId, addon])
+  @@index([addon])
+}
+
+model CarExtra {
+  carId     String
+  addon     String   // add-on id
+  data      String   @default("{}") // JSON object: this add-on's fields only
+  updatedAt DateTime @default(now()) @updatedAt
+  car       Car      @relation(fields: [carId], references: [id], onDelete: Cascade)
+
+  @@id([carId, addon])
+  @@index([addon])
+}
+
+model TrackExtra {
+  trackId   String
+  addon     String   // add-on id
+  data      String   @default("{}") // JSON object: this add-on's fields only
+  updatedAt DateTime @default(now()) @updatedAt
+  track     Track    @relation(fields: [trackId], references: [id], onDelete: Cascade)
+
+  @@id([trackId, addon])
+  @@index([addon])
+}
+
+model DivisionExtra {
+  divisionId String
+  addon      String   // add-on id
+  data       String   @default("{}") // JSON object: this add-on's fields only
+  updatedAt  DateTime @default(now()) @updatedAt
+  division   Division @relation(fields: [divisionId], references: [id], onDelete: Cascade)
+
+  @@id([divisionId, addon])
+  @@index([addon])
+}
+
+model ChampionshipExtra {
+  championshipId String
+  addon          String       // add-on id
+  data           String       @default("{}") // JSON object: this add-on's fields only
+  updatedAt      DateTime     @default(now()) @updatedAt
+  championship   Championship @relation(fields: [championshipId], references: [id], onDelete: Cascade)
+
+  @@id([championshipId, addon])
+  @@index([addon])
+}
+
+model SessionExtra {
+  sessionId String
+  addon     String   // add-on id
+  data      String   @default("{}") // JSON object: this add-on's fields only
+  updatedAt DateTime @default(now()) @updatedAt
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@id([sessionId, addon])
+  @@index([addon])
+}
+
+model CatalogEntry {
+  serial String @id
+  brand             String
+  model             String
+  year              Int?
+  img               String?
+  // Équipement : texte libre, les pièces changent trop pour figer une liste
+  scale             String?
+  chassis           String?
+  motor             String?
+  gearRatio         String?
+  tyresFront        String?
+  tyresRear         String?
+  guide             String?
+  braids            String?
+  magnet            String?
+  notes             String?
+  // Mesures, en grammes et en millimètres
+  weightGrams       Int?
+  lengthMm          Float?
+  widthMm           Float?
+  wheelbaseMm       Float?
+  frontTrackMm      Float?
+  rearTrackMm       Float?
+  groundClearanceMm Float?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CockpitImportRecord {
+  key String @id
+  sourceType String
+  targetId String
+  createdAt DateTime @default(now())
+}

@@ -2,7 +2,15 @@
 
 **Experimenteller Versuch – noch nicht stabil. Keine Freigabe für unbeaufsichtigten Betrieb.**
 
-Dieser Zweig enthält Änderungen am lokalen Carrera-Add-on für den Fröhlichring und die CU 30352 mit Firmware 5339 über USB. Er setzt die vorhandene lokale Add-on-Installation voraus und ist kein vollständiges Installationspaket.
+Dieser Zweig enthält Änderungen am lokalen Carrera-Add-on für den Fröhlichring und die CU 30352 mit Firmware 5339 über USB. Der Integrationszweig enthält auch den lokalen Kern und die Erweiterungen. Das separat erzeugte Mint-27-Archiv enthält die installierten Abhängigkeiten und das Startskript.
+
+## Boxenbelegung und Chaos
+
+Unter „Virtuelle Fahrer“ ein Profil auswählen und „Bei Bedarf tanken“ aktivieren. „Boxenbelegung prüfen“ ist standardmäßig aktiv. Bei einer belegten Box verschiebt der Fahrer die Anfahrt bis zur nächsten Runde. Eine bereits überfahrene Weiche kann die Software nicht zurückstellen.
+
+Bei ausgeschalteter Prüfung bleiben alle Weichen zur zweiten Tankposition geschaltet. Die CU unterscheidet die beiden Plätze nicht. Für diese Einstellung den zweiten Platz für virtuelle Fahrer freihalten. Virtuelle Fahrer warten bei konkurrierenden automatischen Tankanfahrten weiterhin aufeinander. Eine unklare eigene Sensormeldung hat Vorrang.
+
+Boxenstrafen sind für virtuelle Fahrer gesperrt, weil Gas 0 mit Weichentaste einen Tankvorgang auslösen kann. Rundenstrafen bleiben möglich. Gruppe 3 bleibt für Cockpit-XP reserviert.
 
 ## Vor dem Test
 

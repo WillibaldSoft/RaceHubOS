@@ -1,0 +1,18 @@
+# Optional Carrera catalog — development build
+
+Installation and removal use the external Linux `.deb` or Windows `.exe` installer. There is no package upload, install, uninstall or language-change endpoint in RaceHubOS. The external installer offers German, French and English. Close RaceHubOS before changing its installation, then restart it. Windows requires Node.js >=22 on PATH, as does the host installer; the Linux installer includes Node.js and uses Zenity.
+
+The installer supports the tested local RaceHubOS 1.25.4 host at commit `9b8c24008e688fe9b7d3015bf804b4a1e6dab3c2`, including the reviewed manual catalog. It verifies source hashes before any changes. It is not a universal installer for other versions or official main. Host version, changelog, database, configuration, manual catalog and its JSON import stay unchanged. Compatibility checks are deliberate: do not bypass them.
+
+Linux: install the `.deb`, then start “RaceHubOS Carrera Catalog Installer” from the application menu, choose language and select the RaceHubOS folder. The same external program removes the host integration. Removing the Debian package also restores registered installations as their owning users. Windows: run the `.exe`, choose language and the RaceHubOS folder; remove it using Windows Apps/Uninstall. No administrator access is requested on Windows. Unsigned development installers may show platform warnings.
+
+After restarting, enable the installed extension in Settings. The manual catalog remains the default selection in car management. Select Carrera explicitly to read the local cache; an empty cache stays empty until an explicit update. No manufacturer request runs during installation, activation, status or cached lookup. Existing numeric Carrera cache entries can be reused; other manufacturers are excluded. Manufacturer access can be rate limited: a live probe returned HTTP 429; previous cached data remains available if an update fails.
+
+Field selection changes only the unsaved car form until the user saves it. Optional “Copy into local catalog” has a separate preview and confirmation; existing fields start unselected and concurrent changes are rejected. Imported manual entries, saved cars, photos and mounted tyres survive removal. No per-car preferences are written.
+
+An ordinary uninstall restores the original host source and complete frontend byte for byte from `.carrera-catalog-installer/backup`. If host files were subsequently modified, uninstall removes the owned provider but preserves the entire newer host integration and the backup rather than overwriting user changes; the missing provider falls back to the manual lookup. The installer reports these paths. Do not delete the backup before checking that report.
+
+Build the frontend, run `node scripts/build-carrera-catalog.js`, then `python3 scripts/package-carrera-installer.py --output <directory> --node <Linux Node.js binary> [--makensis <compiler> --nsisdir <NSIS share directory>]`. Debian’s package build identifier belongs to this standalone installer; it does not change RaceHubOS’s version. Test in a disposable installation first. A native Windows execution test is still required before declaring the `.exe` production ready.
+
+
+Current review hosts already include the optional catalog bridge. New external installers verify the compatible bridge and install only the Carrera provider. They do not overwrite host source or frontend files; uninstall removes only the managed provider. Explicitly transferred manual catalog entries remain in the host. Windows setup bundles its own verified Node runtime.

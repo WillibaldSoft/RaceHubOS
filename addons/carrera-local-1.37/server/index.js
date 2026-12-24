@@ -26,7 +26,7 @@ export default async function register(ctx) {
   );
   ctx.app.use("/api/addons", legacyAddons);
   ctx.app.use("/api/data", createLegacyCockpitRouter());
-  ctx.app.use("/api/data", createCockpitRouter({ io: ctx.io }));
+  ctx.app.use("/api/data", createCockpitRouter({ io: ctx.io, session: ctx.services.session }));
   ctx.app.use("/api/data", data);
   ctx.app.use("/api/voice", voice);
   ctx.app.use(

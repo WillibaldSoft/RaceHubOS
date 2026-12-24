@@ -17,16 +17,14 @@ import PitAdviceSettings from "@addon/source/packages/frontend/src/components/ra
 import RaceScreenSettingsCard from "@addon/source/packages/frontend/src/components/race/RaceScreenSettingsCard.jsx";
 import RaceAlertsSettings from "@addon/source/packages/frontend/src/components/race/RaceAlertsSettings.jsx";
 import DataSettings from "@addon/source/packages/frontend/src/components/DataSettings.jsx";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { io } from "socket.io-client";
 import AppearanceSettings from "@/components/settings/AppearanceSettings";
 import ApplicationPanel from "@/components/settings/ApplicationPanel";
-import ControlUnitPanel from "@/components/settings/ControlUnitPanel";
+import ConnectionPanel from "@/components/settings/ConnectionPanel";
 import ReferenceDriverSettings from "@/components/settings/ReferenceDriverSettings";
 import VoiceSettings from "@/components/settings/VoiceSettings";
 
-const WS_URL = import.meta.env.VITE_WS_URL || "";
 
 function SettingsSection({ title, children }) {
   // Keep the form mounted after first use to preserve unsaved changes.
@@ -49,48 +47,6 @@ function SettingsSection({ title, children }) {
         {visited && children}
       </div>
     </details>
-  );
-}
-
-function ConnectionPanel() {
-  const { t } = useTranslation("settings");
-  const [logs, setLogs] = useState([]);
-
-  const addLogEntry = (message) => {
-    const timestamp = new Date().toLocaleTimeString();
-    setLogs((prev) => [...prev.slice(-99), { time: timestamp, message }]);
-  };
-
-  useEffect(() => {
-    const socket = io(WS_URL);
-
-    socket.on("cu:timer", (data) => {
-      if (data.isFinishLine && data.lapTime > 0) {
-        addLogEntry(
-          t("logs.controllerLap", {
-            n: data.controller + 1,
-            time: (data.lapTime / 1000).toFixed(3),
-          }),
-        );
-      } else if (!data.isFinishLine) {
-        addLogEntry(
-          t("logs.controllerSector", {
-            n: data.controller + 1,
-            sector: data.sector,
-          }),
-        );
-      }
-    });
-
-    return () => socket.disconnect();
-  }, [t]);
-
-  return (
-    <ControlUnitPanel
-      logs={logs}
-      onLog={addLogEntry}
-      onClearLogs={() => setLogs([])}
-    />
   );
 }
 

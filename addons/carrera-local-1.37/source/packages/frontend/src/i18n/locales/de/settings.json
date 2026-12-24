@@ -1,0 +1,98 @@
+{
+  "update": {
+    "title": "Aktualisierung",
+    "currentVersion": "Installierte Version",
+    "check": "Prüfen",
+    "newVersionAvailable": "Neue Version verfügbar: v{{version}}",
+    "updateButton": "Aktualisieren",
+    "upToDate": "Die Anwendung ist aktuell",
+    "cantCheck": "Prüfung nicht möglich",
+    "starting": "Startet …",
+    "serverRestart": "Server wird neu gestartet …",
+    "restarting": "Neustart …",
+    "connectionError": "Verbindung zum Server fehlgeschlagen",
+    "genericError": "Fehler"
+  },
+  "connection": {
+    "connected": "Verbunden: {{device}}",
+    "noDevice": "Kein Gerät verbunden",
+    "disconnect": "Trennen",
+    "pending": "Die Verbindung wird noch aufgebaut. Der echte Status wird automatisch aktualisiert."
+  },
+  "devices": {
+    "title": "Gerät auswählen",
+    "auto": "Automatisch",
+    "manual": "Manuell",
+    "new": "(neu)",
+    "connecting": "Verbindung wird hergestellt …",
+    "connect": "Verbinden",
+    "scanning": "Suche läuft …",
+    "scan": "CU über Bluetooth oder USB suchen",
+    "usbHint": "USB: Ein kompatibles CU-PC-Kabel am RaceHubOS-Rechner anschließen."
+  },
+  "cuStatus": {
+    "title": "Gerätestatus",
+    "start": "Start",
+    "mode": "Modus",
+    "display": "Anzeige",
+    "fuel": "Tankstand"
+  },
+  "appearance": {
+    "themeNight": "Nachtmodus",
+    "themeDay": "Tagmodus",
+    "darkInterface": "Dunkle Oberfläche",
+    "lightInterface": "Helle Oberfläche",
+    "defaultView": "Standardansicht",
+    "bestLapVoice": "Bestzeit ansagen",
+    "bestLapVoiceDesc": "Sagt jede neue Bestzeit der laufenden Session an.",
+    "minLapsBeforeAnnounce": "Mindestrunden vor einer Ansage",
+    "podiumVoice": "Ergebnisse ansagen",
+    "podiumVoiceDesc": "Sagt die Ergebnisse am Ende der Session an.",
+    "defaultVoice": "Standardstimme",
+    "testVoice": "Stimme testen",
+    "testVoicePhrase": "Neue Bestzeit für Testfahrer: 8,23 Sekunden.",
+    "adminMode": "Administratormodus",
+    "adminModeDesc": "Anzeigen, Test, Simulator",
+    "language": "Sprache",
+    "languageDesc": "Sprache der Oberfläche",
+    "voiceRate": "Sprechtempo",
+    "voiceHint": "Ansagen auf Hundertstel gerundet; Messwerte bleiben millisekundengenau. Die Klangqualität hängt von der verfügbaren Browserstimme ab.",
+    "localVoice": "Thorsten – lokal (Piper)",
+    "localVoiceHint": "Deutsche neuronale Stimme direkt auf diesem Rechner. Nach der Installation offline und ohne Abo nutzbar. Bei blockiertem Ton einmal „Stimme testen“ drücken.",
+    "localVoiceError": "Die lokale Sprachausgabe konnte nicht abgespielt werden. Bitte „Stimme testen“ erneut drücken oder die Standardstimme auswählen.",
+    "localStates": {
+      "loading": "Ansage wird lokal erzeugt …",
+      "playing": "Ansage wird abgespielt …",
+      "done": "Letzte Ansage abgespielt."
+    }
+  },
+  "logs": {
+    "title": "Protokolle",
+    "empty": "Keine Protokolle",
+    "controllerLap": "Regler {{n}}: {{time}} s",
+    "controllerSector": "Regler {{n}}: Sektor {{sector}}",
+    "connectedTo": "Mit {{device}} verbunden",
+    "errorWith": "Fehler: {{error}}",
+    "scanning": "Suche läuft …",
+    "devicesFound": "{{count}} Gerät(e) gefunden",
+    "deviceDeleted": "Gerät {{name}} gelöscht"
+  },
+  "referenceDriver": {
+    "title": "Referenzfahrer",
+    "description": "Alle Runden beim Fahrzeugabgleich werden diesem Fahrer zugeordnet, unabhängig davon, wer den Regler bedient.",
+    "select": "Fahrer auswählen",
+    "none": "Kein Referenzfahrer",
+    "noneWarning": "Ohne Referenzfahrer werden Abgleichrunden keinem Fahrer zugeordnet.",
+    "createStig": "The STIG anlegen",
+    "creating": "Wird angelegt …",
+    "created": "The STIG wurde angelegt und als Referenzfahrer festgelegt",
+    "migrate": "Bisherige Abgleichrunden zuordnen",
+    "migrateDesc": "Ordnet bereits aufgezeichnete Abgleichrunden dem Referenzfahrer zu.",
+    "migrating": "Wird zugeordnet …",
+    "migrated_zero": "Keine Runden zuzuordnen",
+    "migrated_one": "{{count}} Runde dem Fahrer {{name}} zugeordnet",
+    "migrated_other": "{{count}} Runden dem Fahrer {{name}} zugeordnet",
+    "error": "Fehler: {{message}}",
+    "migrateButton": "Zuordnen"
+  }
+}

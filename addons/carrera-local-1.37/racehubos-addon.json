@@ -1,0 +1,12 @@
+{
+  "id": "carrera-local",
+  "name": {
+    "de": "Lokale Carrera-Erweiterungen",
+    "en": "Local Carrera extensions",
+    "fr": "Extensions Carrera locales"
+  },
+  "version": "1.3.0",
+  "description": "Lokale Carrera-Erweiterungen, integriert und funktionsgeprüft mit RaceHubOS 1.37.0; Streckenplaner 1.5.1.",
+  "license": "AGPL-3.0-only",
+  "order": 100
+}

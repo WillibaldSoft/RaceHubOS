@@ -73,6 +73,7 @@ export class ChaosMonitor {
           id,
           name: o.sync.sessionService.getDriverByController(id).driver?.name,
           active: !!o.driver(id),
+          ...(o.pitExcluded(id) ? { pitExcluded: true } : {}),
         })),
     };
   }

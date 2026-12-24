@@ -748,8 +748,8 @@
     "packages/frontend/src/pages/SessionDetail.test.jsx": "e8a87b450a2dc3d1bbeba03528c89655e9b75146fda52d2d862554cb5d957f39",
     "packages/frontend/src/pages/SessionsList.jsx": "feaaa0dcf10703bcf99471742bbf32bddaac79943fb87d20d308f683efcd74d8",
     "packages/frontend/src/pages/SessionsList.test.jsx": "f71fbf620083d2e8df5532ab95996e3d39605901294a55f1fa7c5c3036e57a77",
-    "packages/frontend/src/pages/Settings.jsx": "4ca45109b048ab84e86a8e86a4c71fe6bec57dace5930b81c011375f9f0b8f70",
-    "packages/frontend/src/pages/Settings.test.jsx": "9829d237782a0db850ee40a93c2bd13773971fad401f3ebbcb09e0251397b31f",
+    "packages/frontend/src/pages/Settings.jsx": "395dbb9b27a98bde355bcc4b080d6b91d9a647f92c9f38adf4dcd28f50dc6755",
+    "packages/frontend/src/pages/Settings.test.jsx": "c83804157b82713d45027f1800a2f429362011b70920e106f235682941a35471",
     "packages/frontend/src/pages/Stats.jsx": "73b050f2b11838f26aae25462e76972533e86b8d3b4ea101a9e31b02afcecf30",
     "packages/frontend/src/pages/Stats.test.jsx": "e19429883218458f00a11efcadfb8ced4d7021d4258a0e4d35074d33693f5c15",
     "packages/frontend/src/pages/Test.jsx": "2e2ba86331316c20336f4c188045186a65047a59472f1ee67dffde6be3bc0d06",
@@ -764,10 +764,10 @@
     "packages/frontend/src/utils/sessionTypes.js": "893197a605d85041721ca590dabb3b898bc33eacb57bac8bf874f5c5930bd98d",
     "packages/frontend/tests/addons.spec.js": "f95c5f346a77726c0bd55e34b29b4d5ad43b33df369d544647c321dc72e7338f",
     "packages/frontend/tests/card-delete.spec.js": "fec58c173a1e49b43ce0c40b13f0fa7bc3479a68bc969cc075ede0b2e89f851a",
-    "packages/frontend/tests/championship-detailed.spec.js": "6cc64183d19795f3876e4a92d967b4c58c1d2d96049ffe2daaa4233fec1d0147",
+    "packages/frontend/tests/championship-detailed.spec.js": "b0f1750391818d9327fa7883ba0b0878e9f15f2e60aa99d6b55fef6e7f475102",
     "packages/frontend/tests/championship-edit.spec.js": "abc125ef5694a9b917bc70777ab2d63e054199279e6523860adf870f4a0a27ac",
     "packages/frontend/tests/championship-wizard.spec.js": "aec0fa906d00f6b622cc5e6a11ab3fc327466ebac966d1204ca627ea4384434f",
-    "packages/frontend/tests/championship.spec.js": "272c7162058efc2c8c2481390f09dc765cf3a776763cd1a2ee4fc54c63ac82ea",
+    "packages/frontend/tests/championship.spec.js": "ed79ba4b7f30c27dbbea41e80882088a639a459b46528552e8e6281ce674df65",
     "packages/frontend/tests/division-page.spec.js": "d6443418ba3821fcfb4ae640beac6205140f9f7c9717aebcd170d3262306b0e6",
     "packages/frontend/tests/fixtures/addons/catalog.json": "1f7d142398cf90e600bdc5b9839c5df8c2bda2827bcff76b765875d4b91132e1",
     "packages/frontend/tests/fixtures/addons/e2e-hello/racehubos-addon.json": "cb9e25bb201f4839548d950adf642aafbfac19c1608df1fc39e0ab356816db78",
@@ -779,7 +779,7 @@
     "packages/frontend/tests/fixtures/addons/e2e-hello/web/locales/en.json": "ac48b2f1e450a3bc97180ff48535b9e5baa67bd2858ff55b9645269f891ef0c7",
     "packages/frontend/tests/fixtures/addons/e2e-hello/web/locales/fr.json": "d807051c9221ec1e259e1391b2c0219b80575c8c7534081869a719ff6f354935",
     "packages/frontend/tests/fixtures/pictures/car-on-black.png": "2d920726e80f105d7353c6a7b453fd97ef4c411680030b34f3815e5380a41f89",
-    "packages/frontend/tests/german-layout.spec.js": "6db376c0ace8a64099bebeeb56bb95b1f1ee8ef3f209eefb65347a4b32492e37",
+    "packages/frontend/tests/german-layout.spec.js": "759f93c528a9e2e7179ff4b0be54d23d43968691a99b86df8771a48a58cbcc04",
     "packages/frontend/tests/globalSetup.js": "44527105016765139deb7c4bd989ffedb2953e6fc0c2c5079836c516b91aa6fb",
     "packages/frontend/tests/lap-analysis.spec.js": "be305342591733794ba6a276a0cce1f2855a8a9d6ee9cf39c071e29b4c368640",
     "packages/frontend/tests/picture-editor.spec.js": "1a23e69dbb211b0fe0507e81cfea97ee3af809fa387721c3d3dbfa1b4d737bce",
@@ -981,6 +981,7 @@
     "packages/frontend/src/context/PageHeaderContext.js": "609ade306d68fc880518784cf686f8c9358a3665e442566dc3d0d7fc3ec1e967",
     "packages/frontend/src/components/ui/badge.js": "ee5d98010d6c550d642698202960721e4dcd6e4295ace7838e7f5c17a9a6f61d",
     "packages/frontend/src/components/ui/tabs.js": "2f9d55cfc2bd861a2502c0f9dbf3b74f44b526ff32ed3c81299e9dd168c3c50d",
-    "packages/frontend/src/components/ui/select-column.jsx": "288a29547a1f78a1bf5231ac3601d4785654dda7efa23e5a076fea352466c260"
+    "packages/frontend/src/components/ui/select-column.jsx": "288a29547a1f78a1bf5231ac3601d4785654dda7efa23e5a076fea352466c260",
+    "packages/frontend/src/components/settings/ConnectionPanel.jsx": "e8542670098bfaa61b3e2d9c54385c7d50e721eb4bd1d2e9fbf1441e27f0e101"
   }
 }

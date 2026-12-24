@@ -1,0 +1,138 @@
+import {
+  tx,
+  useExtensions,
+} from "@addon/source/packages/frontend/src/i18n/extensions.js";
+import { Link, useLocation } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { Sun, Moon } from "lucide-react";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuItem,
+  SidebarMenuButton,
+} from "@/components/ui/sidebar";
+import { useApp } from "../context/AppContext";
+import { allNavItems, navLabel } from "../lib/navItems";
+import {
+  NavigationSymbol,
+  useNavigationAppearance,
+} from "@addon/source/packages/frontend/src/components/NavigationSymbols.jsx";
+
+export default function AppSidebar({
+  backendConnected,
+  backendVersion,
+  onStatusClick,
+  ...props
+}) {
+  useExtensions();
+  const { t } = useTranslation("layout");
+  const { isDark, toggleTheme, isAdmin } = useApp();
+  const location = useLocation();
+  const appearance = useNavigationAppearance();
+
+  const navItems = allNavItems.filter((item) => !item.adminOnly || isAdmin);
+
+  const isActive = (to) => {
+    if (to === "/") return location.pathname === "/";
+    return location.pathname === to || location.pathname.startsWith(to + "/");
+  };
+
+  return (
+    <Sidebar variant="inset" collapsible="icon" {...props}>
+      <SidebarHeader className="p-0">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              size="lg"
+              className="!p-0 group-data-[collapsible=icon]:!size-auto"
+              asChild
+            >
+              <Link to="/">
+                <img
+                  src="/logo.png"
+                  alt="RaceHubOS"
+                  className="size-10 shrink-0 object-contain group-data-[collapsible=icon]:size-full"
+                />
+                <div className="grid flex-1 text-left text-sm leading-tight">
+                  <span className="truncate font-bold">RaceHubOS</span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    Carrera Digital 132/124
+                  </span>
+                </div>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarHeader>
+
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupLabel>{t("nav.groupLabel")}</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {navItems.map((item) => {
+                const label = navLabel(t, item);
+                return (
+                  <SidebarMenuItem key={item.to}>
+                    <SidebarMenuButton
+                      asChild
+                      className={
+                        appearance.original ? undefined : "h-auto min-h-9 py-1"
+                      }
+                      isActive={isActive(item.to)}
+                      tooltip={label}
+                    >
+                      <Link to={item.to}>
+                        <NavigationSymbol path={item.to} config={appearance} />
+                        <span>{tx(label)}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              })}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              onClick={toggleTheme}
+              tooltip={isDark ? t("theme.dayMode") : t("theme.nightMode")}
+            >
+              {isDark ? <Sun /> : <Moon />}
+              <span>{isDark ? t("theme.dayMode") : t("theme.nightMode")}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              onClick={onStatusClick}
+              tooltip={
+                backendConnected
+                  ? t("backend.connectedTooltip")
+                  : t("backend.disconnectedTooltip")
+              }
+            >
+              <div
+                className={`size-2 rounded-full shrink-0 ${backendConnected ? "bg-green-500 animate-pulse" : "bg-red-500"}`}
+              />
+              <span className="text-xs truncate">
+                {backendConnected
+                  ? t("backend.connected", { version: backendVersion })
+                  : t("backend.disconnected")}
+              </span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+    </Sidebar>
+  );
+}

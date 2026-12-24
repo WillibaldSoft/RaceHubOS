@@ -1,0 +1,140 @@
+{
+  "gapDisplay": {
+    "leader": "Leader",
+    "lapsGap_one": "+{{count}} lap",
+    "lapsGap_other": "+{{count}} laps"
+  },
+  "stateChip": {
+    "idle": "Free Practice",
+    "pending": "Starting...",
+    "running": "Racing",
+    "paused": "Paused",
+    "results": "Results"
+  },
+  "startingGrid": {
+    "title": "Starting grid",
+    "emptyTitle": "No drivers on the grid",
+    "emptyHint": "Configure drivers to start",
+    "row": "Row {{number}}"
+  },
+  "podium": {
+    "first": "1st",
+    "second": "2nd",
+    "third": "3rd",
+    "winner": "Winner",
+    "lapsGap_one": "+{{count}} lap",
+    "lapsGap_other": "+{{count}} laps",
+    "laps": "Laps",
+    "duration": "Duration",
+    "grace": "Grace",
+    "lapsCount_one": "{{count}} lap",
+    "lapsCount_other": "{{count}} laps"
+  },
+  "leaderboard": {
+    "empty": "No entries in the leaderboard",
+    "laps": "Laps",
+    "best": "Best",
+    "last": "Last",
+    "gap": "Gap",
+    "total": "Total"
+  },
+  "sessionModal": {
+    "nameLabel": "Session name",
+    "durationLabel": "Duration (min)",
+    "maxLapsLabel": "Max laps",
+    "unlimitedHint": "0 = unlimited",
+    "useQualifyingGrid": "Use the qualifying grid",
+    "startQualifying": "Start qualifying",
+    "startRace": "Start the race"
+  },
+  "trackRecords": {
+    "title": "Records",
+    "noRecord": "No record",
+    "selectTrack": "Select a track"
+  },
+  "freePracticeEntry": {
+    "laps": "Laps",
+    "best": "Best",
+    "last": "Last",
+    "controller": "Ctrl {{number}}"
+  },
+  "freePracticeLeaderboard": {
+    "title": "Leaderboard",
+    "sortLaps": "Laps",
+    "sortTime": "Time",
+    "reset": "Reset",
+    "waitingTitle": "Waiting for laps...",
+    "waitingHint": "Drive on the track"
+  },
+  "freePracticeHeader": {
+    "title": "Free Practice",
+    "selectTrack": "Select track...",
+    "qualifying": "Qualifying",
+    "race": "Race",
+    "cuConnected": "CU Connected",
+    "cuDisconnected": "CU Disconnected"
+  },
+  "controllerConfig": {
+    "title": "Driver Configuration",
+    "session": "Session"
+  },
+  "startLights": {
+    "cancelTitle": "Cancel (Esc)",
+    "falseStart": "FALSE START",
+    "go": "GO!",
+    "start": "START"
+  },
+  "controllerSlot": {
+    "controller": "Controller {{number}}",
+    "driverLabel": "Driver",
+    "carLabel": "Car",
+    "select": "Select..."
+  },
+  "configStatus": {
+    "ready": "Ready",
+    "toConfigure_one": "{{count}} controller to configure",
+    "toConfigure_other": "{{count}} controllers to configure",
+    "toConfigureWithSlots_one": "{{count}} controller to configure ({{slots}})",
+    "toConfigureWithSlots_other": "{{count}} controllers to configure ({{slots}})"
+  },
+  "voice": {
+    "bestLap": "New best lap for {{name}}: {{time}}.",
+    "car": "Car {{number}}",
+    "places": ["First place", "Second place", "Third place"],
+    "minutes_one": "{{count}} minute",
+    "minutes_other": "{{count}} minutes",
+    "seconds": "{{value}} seconds",
+    "podium": "{{place}}: {{name}}, {{time}}."
+  },
+  "dnf": "Did not finish",
+  "fuel": {
+    "title": "Fuel gauge · Controller 1",
+    "level": "Controller 1 fuel level",
+    "value": "CU value {{value}} of 15",
+    "scale": "CU scale 0–15, not litres. The bar shows the reported level.",
+    "mode": "Fuel mode: {{mode}}",
+    "modes": {
+      "unknown": "unknown",
+      "off": "OFF",
+      "on": "ON",
+      "real": "REAL"
+    },
+    "noData": "No current data",
+    "noPit": "Pit Lane sensor not detected",
+    "inPit": "Pit status active",
+    "onTrack": "Pit status inactive",
+    "stale": "No current CU data. The previous reading is not shown as a current fuel level.",
+    "switchOn": "For the fuel test, set the CU FUEL slide switch to ON. Start remains disabled until then.",
+    "useOn": "Choose ON instead of REAL for this first test.",
+    "empty": "Tank empty – enter the pits to refuel.",
+    "low": "Fuel low – prepare a pit stop.",
+    "refuel": "Stop after crossing the refuelling sensor and hold the lane-change button. Check whether the fuel value increases."
+  },
+  "lapSpeed": {
+    "label": "Calculated average speed for the last lap",
+    "short": "Lap avg.",
+    "lap": "Lap {{number}}",
+    "noLength": "No valid track length saved.",
+    "explanation": "Estimate from lap time and {{length}} m mean lane length. Lane changes and pit routes are not tracked; not top speed."
+  }
+}
