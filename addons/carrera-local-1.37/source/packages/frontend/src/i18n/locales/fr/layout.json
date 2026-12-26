@@ -10,6 +10,8 @@
     "test": "Test",
     "settings": "Paramètres",
     "virtualDrivers": "Pilotes virtuels",
+    "raceEvents": "Événements de course",
+    "driverDisplays": "Écrans pilotes",
     "catalog": "Catalogue",
     "import": "Importer"
   },

@@ -1,3 +1,4 @@
+import { withImageUrls } from "@racehubos/backend/src/utils/imageUrl.js";
 import express from "express";
 import { randomUUID } from "node:crypto";
 import { createPrismaClient } from "@racehubos/backend/src/lib/prisma.js";
@@ -55,10 +56,10 @@ export async function driversRouter(sync) {
     try {
       const cars = await prisma.car.findMany({
         where: { deletedAt: null },
-        select: { id: true, brand: true, model: true, year: true, scale: true },
+        select: { id: true, brand: true, model: true, year: true, scale: true, img: true, color: true },
         orderBy: [{ brand: "asc" }, { model: "asc" }],
       });
-      res.json({ cars });
+      res.json({ cars: withImageUrls(cars) });
     } catch (e) {
       res.status(500).json({ error: e.message });
     }

@@ -1,3 +1,4 @@
+import { CarGallery } from "./CarGallery.jsx";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useSession } from "@/context/SessionContext";
 const url = (import.meta.env.VITE_API_URL || "") + "/api/virtual-drivers";
@@ -91,6 +92,11 @@ export function DriverSettings({ standalone = false }) {
     [slot, setSlot] = useState(""),
     [onlyCar, confirmCar] = useState(false),
     [result, setResult] = useState("");
+  function chooseCar(id) {
+    setCar(id);
+    resetPair();
+    show("");
+  }
   function resetPair() {
     confirmCar(false);
     setResult("");
@@ -343,11 +349,7 @@ export function DriverSettings({ standalone = false }) {
                 className="w-full min-w-0 rounded border bg-background p-2"
                 aria-label="Bevorzugtes Auto"
                 value={carId}
-                onChange={(e) => {
-                  setCar(e.target.value);
-                  resetPair();
-                  show("");
-                }}
+                onChange={(e) => chooseCar(e.target.value)}
               >
                 <option value="">Keine Zuordnung</option>
                 {cars.map((c) => (
@@ -359,6 +361,7 @@ export function DriverSettings({ standalone = false }) {
                 ))}
               </select>
             </label>
+            <CarGallery key={selected} cars={cars} value={carId} choose={chooseCar} />
             {carId !== (current.preferredCarId || "") ? (
               <button
                 type="button"

@@ -232,3 +232,125 @@ test("Handy-Link gilt für genau einen Fahrer und eine Sitzung, stoppt nur virtu
   assert.equal((await post("stop")).status, 410);
   assert.equal(stops, 1);
 });
+test("Fahrerdisplay vor Start, Sitzungswechsel, Anzeige und Widerruf", async (t) => {
+  const { s, sync } = setup();
+  s.activeSessionId = null;
+  const app = express();
+  const prisma = { driver: { findFirst: async () => ({ name: "Anna" }) } };
+  app.use(
+    "/api/fahrer",
+    phoneRouter({ session: s, sync, prisma }, () => ["192.168.10.3"]),
+  );
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => server.close());
+  const root = "http://127.0.0.1:" + server.address().port + "/api/fahrer/";
+  const manage = (action, opts = {}) =>
+    fetch(root + "displays/Anna", {
+      method: "POST",
+      headers: { "X-Display": "manage", "Content-Type": "application/json" },
+      body: JSON.stringify({ action, ...opts }),
+    });
+  const { token, settings, links } = await (await manage("open")).json();
+  assert.equal(links[0].url.split("#")[1], token);
+  const headers = { "X-Fahrer": token };
+  const live = () => fetch(root + "live", { headers });
+  assert.deepEqual(await (await live()).json(), {
+    waiting: true,
+    name: "Anna",
+  });
+  assert.equal(
+    (await fetch(root + "stop", { headers, method: "POST" })).status,
+    409,
+  );
+  settings.history = false;
+  assert.equal((await manage("save", { token, settings })).status, 200);
+  s.activeSessionId = "one";
+  assert.equal((await (await live()).json()).display.history, false);
+  s.activeSessionId = "two";
+  s.sessionDrivers[0].controller = 3;
+  assert.equal((await (await live()).json()).controller, 4);
+  s.sessionDrivers[0].driverId = "other";
+  assert.equal((await (await live()).json()).waiting, true);
+  assert.equal((await manage("remove")).status, 200);
+  assert.equal((await live()).status, 410);
+});
+test("Handy-Chaos stoppt einmal und ordnet erst mit CU-Bestätigung zu", async (t) => {
+  const { s, sync, source, status } = setup();
+  let commands = 0;
+  source.chaosStop = async (guard) => {
+    assert(guard());
+    commands++;
+  };
+  const owner = (sync.chaos = new ChaosPenalty(sync, {
+    ...penaltyDefaults,
+    mode: "lap",
+  }));
+  const app = express();
+  app.use(
+    "/api/fahrer",
+    phoneRouter({ session: s, sync }, () => ["192.168.10.3"]),
+  );
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => server.close());
+  const root = "http://127.0.0.1:" + server.address().port + "/api/fahrer/";
+  const list = await (await fetch(root + "links?session=one")).json();
+  const headers = { "X-Fahrer": list.drivers[0].links[0].url.split("#")[1] };
+  function light(start) {
+    sync.cuStatus = { ...status, start };
+    sync.lastStatusAt = Date.now();
+    owner.status(sync.cuStatus);
+    sync.phoneChaos.status(sync.cuStatus);
+  }
+  const view = async () =>
+    (await (await fetch(root + "live", { headers })).json()).chaos;
+  const press = (key) =>
+    fetch(root + "chaos", {
+      method: "POST",
+      headers: { ...headers, "X-Chaos": key },
+    });
+  light(0);
+  const { key } = await view();
+  assert(key);
+  assert.equal((await press("invalid")).status, 409);
+  assert.equal((await press(key)).status, 202);
+  assert.equal((await view()).state, "pending");
+  assert.equal(owner.cars.size, 0);
+  assert.equal((await press(key)).status, 409);
+  light(1);
+  assert.equal((await view()).state, "stopped");
+  assert.equal(owner.monitor.manual().trigger, 0);
+  assert.equal(owner.cars.size, 1);
+  light(2);
+  assert.equal((await view()).state, "off");
+  light(0);
+  assert.equal((await press(key)).status, 409);
+  assert.equal(commands, 1);
+});
+test("Chaos ohne Strafen sperrt veraltete, fremde und unbestätigte Befehle", async () => {
+  const { s, sync, source, drivers } = setup();
+  let time = 0,
+    count = 0;
+  source.chaosStop = async (guard) => {
+    if (guard()) count++;
+    throw Error("USB");
+  };
+  phoneRouter({ session: s, sync });
+  const control = sync.phoneChaos;
+  control.clock = () => time;
+  control.status(sync.cuStatus);
+  const [d, other] = drivers;
+  const { key } = control.view(d);
+  assert(!control.request(other, key));
+  time = 2300;
+  assert(!control.request(d, key));
+  sync.lastStatusAt -= 1000;
+  assert.equal(control.view(d).state, "off");
+  sync.lastStatusAt = Date.now();
+  assert(control.request(d, control.view(d).key));
+  await flush();
+  assert.equal(control.view(d).state, "fault");
+  assert(!control.request(d, key));
+  assert.equal(count, 1);
+});

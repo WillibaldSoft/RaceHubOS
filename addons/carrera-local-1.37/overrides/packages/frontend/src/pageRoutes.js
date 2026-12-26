@@ -4,6 +4,20 @@ import { lazy } from "react";
 export const PAGE_ROUTES = [
   ...base,
   {
+    path: "rennereignisse",
+    Page: lazy(
+      () =>
+        import("@addon/source/packages/frontend/src/pages/RaceEventsPage.jsx"),
+    ),
+  },
+  {
+    path: "fahrerdisplays",
+    Page: lazy(
+      () =>
+        import("@addon/source/packages/frontend/src/pages/DriverDisplays.jsx"),
+    ),
+  },
+  {
     path: "virtual-drivers",
     Page: lazy(
       () =>

@@ -17,6 +17,7 @@
         <b>RaceHub<span>OS</span></b
         ><small id="live" role="status">Verbinde …</small>
       </header>
+      <h2 id="waiting" hidden></h2>
       <section id="screen" hidden>
         <div class="between">
           <div>
@@ -36,18 +37,6 @@
           <div id="actions"></div>
           <small id="feedback" role="status"></small>
         </section>
-        <div class="grid top">
-          <div>Position<strong id="position"></strong></div>
-          <div>Runden<strong id="laps"></strong></div>
-        </div>
-        <div class="grid">
-          <div>Letzte Runde<b id="last"></b></div>
-          <div>Bestzeit<b id="best"></b></div>
-          <div>Zwischenzeit<b id="s1"></b></div>
-          <div>Sektor 2<b id="s2"></b></div>
-          <div>Zur Spitze<b id="gap"></b></div>
-          <div>Zum Vordermann<b id="interval"></b></div>
-        </div>
         <div class="tank">
           <div class="between"><b id="fuel"></b><span id="pit"></span></div>
           <meter
@@ -59,19 +48,36 @@
             optimum="15"
           ></meter>
         </div>
+        <div class="grid top">
+          <div>Position<strong id="position"></strong></div>
+          <div>Runden<strong id="laps"></strong></div>
+        </div>
+        <div class="grid">
+          <div>Letzte Runde<b id="last"></b></div>
+          <div>Bestzeit<b id="best"></b></div>
+        </div>
         <p id="virtual" hidden></p>
+        <details id="more"><summary>Zeiten und Abstände</summary>
+        <div class="grid">
+          <div>Zwischenzeit<b id="s1"></b></div>
+          <div>Sektor 2<b id="s2"></b></div>
+          <div>Zur Spitze<b id="gap"></b></div>
+          <div>Zum Vordermann<b id="interval"></b></div>
+        </div>
         <div class="grid">
           <div>Ø Runde<b id="average"></b></div>
           <div>Sitzungsbestzeit<b id="record"></b></div>
         </div>
         <h2>Letzte Runden</h2>
         <ol id="recent"></ol>
+        </details>
       </section>
     </main>
     <footer>
-      <button id="stop" disabled>Virtuelle Fahrer stoppen</button>
+      <div class="controls"><button id="chaos" disabled>CHAOS</button>
+      <button id="stop" disabled>Virtuelle Fahrer stoppen</button></div>
       <div id="notice" role="status">
-        Nur virtuelle Fahrzeuge · Rennzeit läuft weiter
+        Chaos stoppt die Bahn · Bei Gefahr CU prüfen
       </div>
     </footer>
   </body>

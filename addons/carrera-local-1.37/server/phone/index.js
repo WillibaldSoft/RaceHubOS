@@ -1,3 +1,4 @@
+import { PhoneChaos } from "./chaos.js";
 import express from "express";
 import os from "node:os";
 import { randomUUID } from "node:crypto";
@@ -99,6 +100,7 @@ export function driverScreen(s, sync, d, now = Date.now()) {
     pit,
     event: sync.raceEvents?.view(id),
     penalty: sync.chaos?.view().find((p) => p.controller === id)?.label,
+    chaos: sync.phoneChaos?.view(d),
     triggered: sync.chaos?.monitor.manual()?.trigger === id,
     virtual: own ? { gas: own.gas, zone: own.zone } : null,
     stop: bots.releaseFailed
@@ -118,8 +120,9 @@ export function driverScreen(s, sync, d, now = Date.now()) {
   };
 }
 
-export function phoneRouter({ session: s, sync }, addresses) {
+export function phoneRouter({ session: s, sync, prisma }, addresses) {
   const router = express.Router();
+  sync.phoneChaos = new PhoneChaos(s, sync);
   const links = new Map();
   let current;
   router.use((req, res, next) => {
@@ -145,23 +148,7 @@ export function phoneRouter({ session: s, sync }, addresses) {
     router.get(file === "index.html" ? "/" : "/" + file, (_, res) =>
       res.sendFile(file, { root: import.meta.dirname }),
     );
-  router.use((req, res, next) => {
-    if (!s.isActive() || !s.activeSessionId || current !== s.activeSessionId) {
-      links.clear();
-      current = s.activeSessionId;
-    }
-    if (!s.isActive() || !current) return res.sendStatus(410);
-    next();
-  });
-  router.get("/links", (req, res) => {
-    if (
-      !["::1", "127.0.0.1", "::ffff:127.0.0.1"].includes(
-        req.socket.remoteAddress,
-      ) ||
-      !["localhost", "127.0.0.1", "[::1]"].includes(req.hostname)
-    )
-      return res.sendStatus(403);
-    if (req.query.session !== current) return res.sendStatus(409);
+  function makeLinks(req, token) {
     const ips = addresses?.() ?? [
       ...new Set(
         Object.values(os.networkInterfaces())
@@ -175,6 +162,135 @@ export function phoneRouter({ session: s, sync }, addresses) {
           .map((i) => i.address),
       ),
     ];
+    return ips.map((ip) => {
+      const url =
+        req.protocol +
+        "://" +
+        ip +
+        ":" +
+        req.socket.localPort +
+        "/api/fahrer/#" +
+        token;
+      return { ip, url, qr: qr(url) };
+    });
+  }
+  // Pairing from the desktop is independent of single-session race links.
+  const displays = new Map();
+  const local = (req) =>
+    ["::1", "127.0.0.1", "::ffff:127.0.0.1"].includes(
+      req.socket.remoteAddress,
+    ) && ["localhost", "127.0.0.1", "[::1]"].includes(req.hostname);
+  function participant(id) {
+    return (
+      s.isActive() &&
+      s.activeSessionId &&
+      s.sessionDrivers.find((d) => d.driverId === id)
+    );
+  }
+  router.use("/displays", (req, res, next) =>
+    local(req) ? next() : res.sendStatus(403),
+  );
+  router.get("/displays", async (_, res) => {
+    try {
+      const drivers = await prisma.driver.findMany({
+        where: { deletedAt: null, isReference: false },
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+      });
+      res.json(
+        drivers.map((d) => ({
+          ...d,
+          controller: participant(d.id)?.controller ?? null,
+        })),
+      );
+    } catch {
+      res.sendStatus(503);
+    }
+  });
+  router.get("/displays/status", (_, res) =>
+    res.json(
+      [...displays].map(([id, v]) => ({
+        id,
+        online: Date.now() - v.last < 6000,
+        controller: participant(id)?.controller ?? null,
+      })),
+    ),
+  );
+  router.post("/displays/:id", express.json(), async (req, res) => {
+    const id = req.params.id;
+    if (req.get("X-Display") !== "manage") return res.sendStatus(403);
+    const { action, settings } = req.body || {};
+    if (action === "remove") {
+      displays.delete(id);
+      return res.json({ removed: true });
+    }
+    if (!["open", "save"].includes(action)) return res.sendStatus(400);
+    try {
+      const driver = await prisma.driver.findFirst({
+        where: { id, deletedAt: null, isReference: false },
+        select: { name: true },
+      });
+      if (!driver) return res.sendStatus(404);
+      let v = displays.get(id);
+      if (action === "save") {
+        if (!v || v.token !== req.body.token) return res.sendStatus(409);
+        if (
+          !Object.keys(v.settings).every(
+            (k) => typeof settings?.[k] === "boolean",
+          )
+        )
+          return res.sendStatus(400);
+        for (const k of Object.keys(v.settings)) v.settings[k] = settings[k];
+        return res.json({ saved: true });
+      }
+      if (!v) {
+        v = {
+          name: driver.name,
+          token: randomUUID(),
+          last: 0,
+          settings: { sectors: true, gaps: true, history: true, large: false },
+        };
+        displays.set(id, v);
+      }
+      res.json({
+        settings: v.settings,
+        token: v.token,
+        links: makeLinks(req, v.token),
+      });
+    } catch {
+      res.sendStatus(503);
+    }
+  });
+  router.use((req, res, next) => {
+    const token = req.get("X-Fahrer");
+    const entry = token && [...displays].find(([, v]) => v.token === token);
+    if (!entry) return next();
+    const [id, v] = entry;
+    const d = participant(id);
+    if (req.method === "GET" && req.path === "/live") {
+      v.last = Date.now();
+      return res.json(
+        d
+          ? { ...driverScreen(s, sync, d), display: v.settings }
+          : { waiting: true, name: v.name },
+      );
+    }
+    if (!d) return res.sendStatus(409);
+    res.locals.driver = d;
+    res.locals.display = v.settings;
+    next();
+  });
+  router.use((req, res, next) => {
+    if (!s.isActive() || !s.activeSessionId || current !== s.activeSessionId) {
+      links.clear();
+      current = s.activeSessionId;
+    }
+    if (!s.isActive() || !current) return res.sendStatus(410);
+    next();
+  });
+  router.get("/links", (req, res) => {
+    if (!local(req)) return res.sendStatus(403);
+    if (req.query.session !== current) return res.sendStatus(409);
     const drivers = s.sessionDrivers
       .filter((d) => d.driverId)
       .map((d) => {
@@ -188,22 +304,13 @@ export function phoneRouter({ session: s, sync }, addresses) {
         return {
           id: d.controller,
           name: d.driver?.name,
-          links: ips.map((ip) => {
-            const url =
-              req.protocol +
-              "://" +
-              ip +
-              ":" +
-              req.socket.localPort +
-              "/api/fahrer/#" +
-              token;
-            return { ip, url, qr: qr(url) };
-          }),
+          links: makeLinks(req, token),
         };
       });
     res.json({ drivers });
   });
   router.use((req, res, next) => {
+    if (res.locals.driver) return next();
     const link = links.get(req.get("X-Fahrer"));
     const d =
       link &&
@@ -215,7 +322,10 @@ export function phoneRouter({ session: s, sync }, addresses) {
     next();
   });
   router.get("/live", (_, res) =>
-    res.json(driverScreen(s, sync, res.locals.driver)),
+    res.json({
+      ...driverScreen(s, sync, res.locals.driver),
+      display: res.locals.display,
+    }),
   );
   router.post("/service/:task", (req, res) => {
     try {
@@ -223,7 +333,15 @@ export function phoneRouter({ session: s, sync }, addresses) {
     } catch {
       return res.sendStatus(409);
     }
-    res.json(driverScreen(s, sync, res.locals.driver));
+    res.json({
+      ...driverScreen(s, sync, res.locals.driver),
+      display: res.locals.display,
+    });
+  });
+  router.post("/chaos", (req, res) => {
+    if (!sync.phoneChaos.request(res.locals.driver, req.get("X-Chaos")))
+      return res.sendStatus(409);
+    res.status(202).json({ pending: true });
   });
   router.post("/stop", (_, res) => {
     try {
@@ -231,7 +349,10 @@ export function phoneRouter({ session: s, sync }, addresses) {
     } catch {
       return res.sendStatus(409);
     }
-    res.json(driverScreen(s, sync, res.locals.driver));
+    res.json({
+      ...driverScreen(s, sync, res.locals.driver),
+      display: res.locals.display,
+    });
   });
   return router;
 }

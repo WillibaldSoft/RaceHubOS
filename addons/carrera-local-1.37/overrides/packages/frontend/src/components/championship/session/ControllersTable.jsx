@@ -1,3 +1,4 @@
+import { GalleryButton } from "@addon/source/packages/frontend/src/components/CarGallery.jsx";
 import { useState } from "react";
 import { Car, UserRound } from "lucide-react";
 import { getImgUrl } from "@/utils/image";
@@ -167,6 +168,7 @@ export default function ControllersTable({
                 </td>
               )}
               <td className="px-2 py-2">
+                <div className="flex items-center gap-1"><div className="min-w-0 flex-1">
                 <Picker
                   value={configs[ctrl].carId}
                   items={availableFor(cars, configs, ctrl, "carId")}
@@ -174,6 +176,14 @@ export default function ControllersTable({
                   invalid={missing(ctrl) === "car"}
                   onChange={(v) => onChange(ctrl, "carId", v)}
                 />
+                </div>
+                {withDrivers && <GalleryButton
+                  label={"Regler " + (ctrl + 1)}
+                  cars={availableFor(cars, configs, ctrl, "carId")}
+                  value={configs[ctrl].carId}
+                  choose={(id) => onChange(ctrl, "carId", id)}
+                />}
+                </div>
               </td>
               {withDrivers && (
                 <td className="px-2 py-2">

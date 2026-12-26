@@ -17,7 +17,76 @@ let lastHistory,
   seq = 0,
   stopping = false,
   expired = false;
+let chaosKey,
+  sendingChaos = false,
+  chaosError = false;
+function chaosControl(c) {
+  chaosKey = c?.key;
+  const state = c?.state;
+  if (state === "stopped") chaosError = false;
+  el("chaos").disabled = sendingChaos || state !== "ready" || !chaosKey;
+  show(
+    "chaos",
+    state === "stopped"
+      ? "CU-Stopp"
+      : state === "fault"
+        ? "CU prüfen"
+        : sendingChaos || state === "pending"
+          ? "Chaos …"
+          : "CHAOS",
+  );
+  const failed = chaosError || state === "fault";
+  el("notice").classList.toggle("alert", failed);
+  show(
+    "notice",
+    failed
+      ? "Chaos unbestätigt · Sofort an der CU prüfen!"
+      : state === "stopped"
+        ? "CU-Stopp bestätigt · Weiterfahrt nur an der Bahn"
+        : sendingChaos || state === "pending"
+          ? "Warte auf CU-Stopp · Bahn prüfen"
+          : "Chaos stoppt alle · Blauer Taster nur virtuelle Fahrer",
+  );
+}
+el("chaos").onclick = async () => {
+  if (expired || sendingChaos || !chaosKey) return;
+  sendingChaos = true;
+  const key = chaosKey;
+  chaosError = false;
+  chaosControl({ state: "pending" });
+  try {
+    const response = await fetch("/api/fahrer/chaos", {
+      method: "POST",
+      headers: { "X-Fahrer": token, "X-Chaos": key },
+      signal: AbortSignal.timeout(1500),
+    });
+    if (response.status !== 202) throw Error();
+  } catch {
+    chaosError = true;
+  } finally {
+    sendingChaos = false;
+    if (!expired && !stopping) refresh();
+  }
+};
 function render(d) {
+  el("waiting").hidden = !d.waiting;
+  if (d.waiting) {
+    chaosControl(null);
+    el("screen").hidden = true;
+    el("stop").disabled = true;
+    show("live", "Verbunden");
+    show("waiting", d.name + " · Warte auf Rennteilnahme …");
+    show("stop", "Virtuelle Fahrer stoppen");
+    show("notice", "Stopp erst bei Teilnahme verfügbar");
+    return;
+  }
+  const prefs = d.display || {};
+  document.documentElement.style.fontSize = prefs.large ? "19px" : "";
+  for (const id of ["s1", "s2", "gap", "interval"])
+    el(id).parentElement.hidden =
+      prefs[id.startsWith("s") ? "sectors" : "gaps"] === false;
+  el("recent").hidden = el("recent").previousElementSibling.hidden =
+    prefs.history === false;
   service(d.event);
   el("screen").hidden = false;
   document.body.classList.toggle("stale", d.light == null);
@@ -112,12 +181,7 @@ function render(d) {
       waiting: "Keine Fahrfreigabe",
     }[d.stop] || "■ Virtuelle Fahrer stoppen",
   );
-  show(
-    "notice",
-    d.stop === "paused"
-      ? "Weiterfahrt nur am Rennrechner"
-      : "Nur virtuelle Fahrzeuge · Kein CU-Notstopp",
-  );
+  chaosControl(d.chaos);
 }
 async function refresh(stop = false) {
   if (expired || stopping) return;
@@ -140,6 +204,8 @@ async function refresh(stop = false) {
     if (n !== seq) return;
     if (r.status === 410) {
       expired = true;
+      chaosControl(null);
+      el("waiting").hidden = true;
       el("screen").hidden = true;
       el("stop").disabled = true;
       show("live", "Sitzung beendet oder Link abgelaufen");
@@ -151,15 +217,18 @@ async function refresh(stop = false) {
     if (n === seq) render(d);
   } catch {
     if (n !== seq) return;
+    chaosControl(null);
     document.body.classList.add("stale");
     el("stop").disabled = true;
     show("live", "Verbindung fehlt");
     show("stop", "Stopp nicht verfügbar");
     show(
       "notice",
-      stop
-        ? "Stopp nicht bestätigt · An der CU prüfen!"
-        : "Daten veraltet · Verbinde erneut …",
+      chaosError
+        ? "Chaos unbestätigt · Sofort an der CU prüfen!"
+        : stop
+          ? "Stopp nicht bestätigt · An der CU prüfen!"
+          : "Daten veraltet · Verbinde erneut …",
     );
   } finally {
     clearTimeout(timeout);

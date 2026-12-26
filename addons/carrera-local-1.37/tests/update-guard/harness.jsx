@@ -16,7 +16,7 @@ import "./index.css";
 await i18n.changeLanguage("de");
 const driver = {
   id: "d",
-  name: "Testfahrer",
+  name: "Testfahrer", preferredCarId: "c",
   color: "#222222",
   bestLap: 9123,
   img: "/broken-driver.png",
@@ -134,12 +134,12 @@ function Harness() {
         <SessionSection
           key={mode}
           session={session}
-          drivers={[driver]}
-          cars={[car]}
+          drivers={[driver,{id:"extra",name:"Weitere Person",preferredCarId:"second"}]}
+          cars={[car,{id:"second",brand:"Ford",model:"GT"}]}
           controlsAtTop
           startBlocked={mode === "blocked"}
           onStart={() => window.calls.start++}
-          onSaveConfig={() => {}}
+          onSaveConfig={(config) => {window.calls.saved=config}}
           onReset={() => {
             window.calls.reset++;
             return new Promise((resolve) => {

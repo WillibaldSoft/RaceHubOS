@@ -18,7 +18,7 @@ const fields = {
   repairSeconds: "Motorreparatur (s)",
   percent: "Restgeschwindigkeit (%)",
 };
-export function EventSettings() {
+export function EventSettings({ expanded = false }) {
   const [values, set] = useState(null),
     [notice, say] = useState(""),
     [busy, lock] = useState(false);
@@ -47,9 +47,10 @@ export function EventSettings() {
   }
   return (
     <details
+      open={expanded || undefined}
       className="rounded-xl border bg-card p-4"
       onToggle={(e) => {
-        if (e.currentTarget.open) load(false);
+        if (e.currentTarget.open && !values && !busy) load(false);
       }}
     >
       <summary className="font-semibold cursor-pointer">
@@ -57,19 +58,35 @@ export function EventSettings() {
       </summary>
       {values && (
         <fieldset className="mt-4 space-y-3" disabled={busy}>
-          {Object.entries(buttons).map(([k, label]) => (
-            <label key={k} className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={values[k]}
-                onChange={(e) => {
-                  say("");
-                  set({ ...values, [k]: e.target.checked });
-                }}
-              />
-              {label}
-            </label>
+          {[
+            ["Aktivierung", ["enabled"]],
+            ["Fahrmodi", ["practice", "qualif", "race"]],
+            ["Wetter und Schäden", ["rain", "engine", "puncture"]],
+          ].map(([group, keys]) => (
+            <fieldset key={group} className="space-y-2 border-b pb-3">
+              <legend className="mb-2 font-semibold">{group}</legend>
+              <div className="flex flex-wrap gap-3">
+                {keys.map((k) => (
+                  <label
+                    key={k}
+                    className="flex items-center gap-2 rounded-lg border px-3 py-2 has-[:checked]:bg-accent"
+                  >
+                    <input
+                      type="checkbox"
+                      className="size-4"
+                      checked={values[k]}
+                      onChange={(e) => {
+                        say("Änderungen noch nicht gespeichert");
+                        set({ ...values, [k]: e.target.checked });
+                      }}
+                    />
+                    {buttons[k]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
           ))}
+          <h3 className="font-semibold">Zeitgrenzen, Boxenarbeit und Tempo</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             {Object.entries(fields).map(([k, label]) => (
               <label key={k} className="grid gap-1 text-sm">
@@ -81,7 +98,7 @@ export function EventSettings() {
                   className="w-full rounded border p-2 bg-background"
                   value={values[k]}
                   onChange={(e) => {
-                    say("");
+                    say("Änderungen noch nicht gespeichert");
                     set({
                       ...values,
                       [k]: e.target.value === "" ? "" : Number(e.target.value),

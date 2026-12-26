@@ -173,14 +173,25 @@ export default function SessionSection({
     }
   }
 
-  const changeController = (controller, field, value) =>
-    saveEntries(
+  const changeController = (controller, field, value) => {
+    const row = { ...configs[controller], [field]: value || null };
+    if (field === "driverId" && value) {
+      const preferred = drivers.find(d => d.id === value)?.preferredCarId;
+      const previous = drivers.find(d => d.id === configs[controller].driverId)?.preferredCarId;
+      if (!row.carId || row.carId === previous) {
+        const free = preferred && cars.some(c => c.id === preferred) &&
+          !Object.entries(configs).some(([key, c]) => Number(key) !== controller && c.carId === preferred);
+        row.carId = free ? preferred : null;
+      }
+    }
+    return saveEntries(
       entriesPayload({
         ...configs,
-        [controller]: { ...configs[controller], [field]: value || null },
+        [controller]: row,
       }),
       "Failed to save controller config:",
     );
+  };
   const copyPractice = () =>
     saveEntries(
       entriesPayload(controllerConfigsOf(practice.drivers)),

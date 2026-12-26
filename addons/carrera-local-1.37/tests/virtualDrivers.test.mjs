@@ -1,3 +1,4 @@
+import { PhoneChaos } from "../server/phone/chaos.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -690,7 +691,13 @@ test("Boxendurchfahrt ohne Tanken erst bei bestätigter Einfahrt auf Gas 4 begre
   await b.stop("Test");
 });
 test("CU-Stopp, Chaos und Pause: nur mit neuer Ampel bei Grün weiterfahren", async () => {
-  for (const kind of ["CU", "Chaos", "Pause"]) {
+  for (const kind of [
+    "CU",
+    "Chaos",
+    "Handy",
+    "Handy ohne Bestätigung",
+    "Pause",
+  ]) {
     const { b, sync, sent, arm, tick } = setup();
     await arm();
     tick(50);
@@ -700,6 +707,25 @@ test("CU-Stopp, Chaos und Pause: nur mit neuer Ampel bei Grün weiterfahren", as
       tick(100);
     };
     if (kind === "Chaos") await b.timer({ sector: 3 });
+    if (kind.startsWith("Handy")) {
+      const session = sync.sessionService;
+      session.getDriverByController = (id) =>
+        session.sessionDrivers.find((d) => d.controller === id);
+      sync.bots = b;
+      sync.lastStatusAt = Date.now();
+      sync.source.chaosStop = async (guard) => {
+        assert(guard());
+        if (kind !== "Handy") throw Error("USB");
+      };
+      const phone = new PhoneChaos(session, sync);
+      const driver = session.sessionDrivers[1];
+      assert(phone.request(driver, phone.view(driver).key));
+      assert(!b.active);
+      await settled();
+      light(0);
+      assert(!b.autoReady());
+      assert.deepEqual(sent, ["C200000000020", "C000000000000"]);
+    }
     if (kind === "Pause") {
       sync.sessionService.sessionStatus = "paused";
       await b.interrupt("Pause");

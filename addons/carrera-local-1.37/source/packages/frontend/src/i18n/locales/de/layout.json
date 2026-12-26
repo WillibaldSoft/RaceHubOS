@@ -10,6 +10,8 @@
     "test": "Test",
     "settings": "Einstellungen",
     "virtualDrivers": "Virtuelle Fahrer",
+    "raceEvents": "Rennereignisse",
+    "driverDisplays": "Fahrerdisplays",
     "catalog": "Katalog",
     "import": "Importieren"
   },

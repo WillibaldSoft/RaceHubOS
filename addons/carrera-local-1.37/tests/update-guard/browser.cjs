@@ -161,6 +161,14 @@ async function api(q) {
   await p.waitForTimeout(200);
   assert.equal(await p.locator("table img").count(), 0);
   assert((await p.locator("table svg").count()) >= 2);
+  await p.getByRole("button",{name:"Auto nach Bild auswählen · Regler 2",exact:true}).click();
+  const gallery=p.getByRole("dialog");
+  assert.equal(await gallery.getByText("Carrera Testauto").count(),0);
+  await gallery.getByRole("button",{name:/Ford GT/}).click();
+  assert.equal(await p.evaluate(()=>window.calls.saved.drivers.find(d=>d.controller===1).carId),"second");
+  await p.locator("tbody tr").nth(1).getByRole("combobox").first().click();
+  await p.getByRole("option",{name:/Weitere Person/}).click();
+  assert.equal(await p.evaluate(()=>window.calls.saved.drivers.find(d=>d.driverId==="extra").carId),"second");
   ok("assignment-previews");
   await p.evaluate(() => window.renderCase("reset"));
   const reset = p.getByRole("button", { name: "Zurücksetzen", exact: true });
@@ -238,7 +246,15 @@ async function api(q) {
   let stops=0;
   const one={name:"Anna Test",car:"Porsche",controller:2,phase:"race",light:0,position:2,count:4,
     laps:13,best:8634,last:9150,fuel:4,elapsed:132000,penalty:"Noch 2 Rd.",recent:[{number:13,time:9150}],stop:"ready"};
-  one.event={rain:true,rainLeft:80,tyres:"Trockenreifen",limit:7,base:10,options:[{key:"wet",label:"Regenreifen",seconds:6}]};
+  let chaosCalls=0;
+  one.chaos={state:"ready",key:"once"};
+  await handset.route("**/api/fahrer/chaos",async route=>{
+    assert.equal(route.request().method(),"POST");
+    assert.equal(route.request().headers()["x-chaos"],"once");
+    chaosCalls++;one.chaos={state:"stopped"};one.light=1;
+    await route.fulfill({status:202,json:{pending:true}});
+  });
+  one.event={rain:true,rainLeft:80,tyres:"Trockenreifen",limit:7,base:10,fault:"Motorproblem",options:[{key:"wet",label:"Regenreifen",seconds:6},{key:"engine",label:"Motorreparatur",seconds:10}]};
   await handset.route("**/api/fahrer/service/wet",async route=>{
     assert.equal(route.request().method(),"POST");
     assert.equal(route.request().headers()["x-fahrer"],"one");
@@ -257,6 +273,16 @@ async function api(q) {
   assert.equal(await handset.locator("#best").textContent(),"8,634 s");
   assert.equal(await handset.locator("#penalty").textContent(),"Noch 2 Rd.");
   assert(await handset.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  for(const [width,height] of [[320,568],[568,320],[360,740]]){
+    await handset.setViewportSize({width,height});
+    assert(await handset.evaluate(()=>{
+      const top=document.querySelector("footer").getBoundingClientRect().top;
+      return document.documentElement.scrollWidth<=innerWidth && [...document.querySelectorAll("#actions button")].every(b=>{
+        const r=b.getBoundingClientRect();
+        return r.top>=0 && r.bottom<=top && r.height>=44;
+      }) && document.querySelector("#stop").getBoundingClientRect().bottom<=innerHeight;
+    }),"Boxenarbeit und Stopp "+width+"x"+height);
+  }
   await handset.screenshot({path:path.join(out,"phone.png")});
   await handset.getByRole("button",{name:/Regenreifen/}).tap();
   await handset.getByText(/Box anfahren/).waitFor({timeout:4000});
@@ -267,6 +293,11 @@ async function api(q) {
   await handset.getByText("Virtuelle Fahrer pausiert",{exact:true}).waitFor({timeout:4000});
   assert.equal(stops,1);
   assert(await handset.locator("#stop").isDisabled());
+  await handset.locator("#chaos").tap();
+  await handset.getByText(/CU-Stopp bestätigt/).waitFor({timeout:4000});
+  assert.equal(chaosCalls,1);
+  assert.equal(stops,1);
+  assert(await handset.locator("#chaos").isDisabled());
   await handset.close();
   ok("phone-driver-stop");
 
@@ -363,6 +394,11 @@ async function api(q) {
   await p.getByTestId('offline-voices').waitFor();
   assert(await p.locator('summary').getByText('Renngeräusche',{exact:true}).isVisible());
   assert(await p.locator('summary').getByText('Datensicherung und Rücksicherung',{exact:true}).isVisible());
+  const finder=p.getByRole("searchbox",{name:"Einstellungen suchen"});
+  await finder.fill("Regen");
+  assert(await p.locator("summary").filter({hasText:"Zufällige Rennereignisse"}).isVisible());
+  assert(!(await p.locator("summary").filter({hasText:"Chaos-Diagnose"}).isVisible()));
+  await p.getByRole("button",{name:"Alle",exact:true}).first().click();
   ok('local-settings');
   assert.equal(await p.getByText(/Ghostcar-Diagnose/).count(),0);
   const controlSummary=p.locator("summary").filter({hasText:"Virtueller Handregler"});
@@ -439,6 +475,25 @@ async function api(q) {
   await driverPanel.click();
   ok("driver-diagnosis");
   ok("virtual-drivers");
+  await p.getByRole("link",{name:"Fahrerdisplays",exact:true}).first().click();
+  await p.getByRole("heading",{name:"Fahrerdisplays",exact:true}).waitFor();
+  const opened=p.waitForResponse(r=>r.url().includes("/api/fahrer/displays/")&&r.request().method()==="POST");
+  await p.getByRole("button",{name:"QR-Code anzeigen"}).click();
+  await p.getByLabel("Größere Schrift").check();
+  await p.getByRole("button",{name:"Anzeige speichern"}).click();
+  await p.getByText(/Gespeichert · Das Handy/).waitFor();
+  const displayInfo=await (await opened).json();
+  const second=await browser.newPage({viewport:{width:360,height:740}});
+  await second.goto(process.env.GUARD_BASE_URL+"/api/fahrer/#"+displayInfo.token);
+  await second.locator("#waiting").waitFor();
+  await p.getByText("● Verbunden",{exact:true}).waitFor();
+  p.once("dialog",d=>d.accept());
+  await p.getByRole("button",{name:"Verbindung trennen",exact:true}).click();
+  await second.getByText(/Link abgelaufen/).waitFor();
+  await second.close();
+  await p.getByRole("link",{name:"Rennereignisse",exact:true}).first().click();
+  await p.getByLabel("Motorreparatur (s)").waitFor();
+  assert.equal(await p.getByLabel("Motorreparatur (s)").inputValue(),"12");
   await p.getByRole("link",{name:"Virtuelle Fahrer",exact:true}).first().click();
   await p.getByRole("heading",{name:"Virtuelle Fahrer"}).waitFor();
   const rename=p.getByLabel("Name des virtuellen Fahrers");
@@ -454,6 +509,11 @@ async function api(q) {
   const auto=p.getByLabel("Bevorzugtes Auto",{exact:true});
   await auto.selectOption({index:1});
   const carChoice=await auto.inputValue();
+  await p.getByTestId("assigned-car").waitFor();
+  await auto.selectOption({index:0});
+  await p.getByRole("button",{name:"Auto nach Bild auswählen"}).click();
+  await p.locator("fieldset button[aria-pressed]").filter({has:p.locator("span.break-words")}).first().click();
+  assert.equal(await auto.inputValue(),carChoice);
   await p.getByRole("button",{name:"Zuordnung und Profil speichern"}).click();
   await p.getByLabel("Regler zum Anlernen").waitFor();
   await p.reload();
@@ -463,6 +523,7 @@ async function api(q) {
   assert(await pairButton.isDisabled());
   const onlyCar=p.getByLabel(/Nur das ausgewählte Auto/);
   await onlyCar.check();assert(await pairButton.isEnabled());
+  await p.getByTestId("assigned-car").waitFor();
   await p.getByLabel("Regler zum Anlernen").selectOption("2");
   assert(await pairButton.isDisabled());
   const missing=await fetch(process.env.GUARD_BASE_URL+"/api/virtual-drivers/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({driverId:pilotId,carId:carChoice,slot:2})});

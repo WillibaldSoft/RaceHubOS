@@ -221,6 +221,7 @@ export class SyncService {
     this.chaos?.status(status);
     this.raceEvents?.status(status);
     this.lastStatusAt = Date.now();
+    this.phoneChaos?.status(status);
     this.revision++;
     const snapshot = this.getDeviceSnapshot();
     const signature = JSON.stringify([
@@ -278,7 +279,7 @@ export class SyncService {
 
   effectivePollInterval() {
     if (this.virtualController?.pitTest) return 60;
-    return this.bots?.active ? 75 : this.virtualController?.active || this.chaos?.eligible()
+    return this.bots?.active ? 75 : this.virtualController?.active || this.chaos?.eligible() || Date.now() - this.phoneChaos?.lastView < 3500
       ? Math.min(100, this.pollInterval)
       : this.pollInterval;
   }

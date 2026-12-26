@@ -99,7 +99,7 @@ export default function PhoneLinks({ session }) {
             />
             <p className="text-sm">
               Mit dem Handy im selben lokalen Netz scannen. Der Link zeigt nur
-              diesen Fahrer und kann alle virtuellen Fahrer anhalten. Nur in
+              diesen Fahrer und erlaubt Chaos für die ganze Bahn sowie den Stopp der virtuellen Fahrer. Nur in
               einem vertrauenswürdigen Netz teilen.
             </p>
             <button

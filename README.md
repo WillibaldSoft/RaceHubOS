@@ -3,9 +3,11 @@
 > [!WARNING]
 > **Versuch – noch nicht stabil · Experimental, unstable build**
 >
-> Virtuelle Fahrer lassen sich einzeln oder gemeinsam am Rennrechner anhalten und fortsetzen (Taste V für alle). Ihre Handregler müssen ausgeschaltet bleiben. Der Handystopp pausiert nur die virtuellen Fahrer und ersetzt keinen CU-Stopp.
+> Virtuelle Fahrer lassen sich einzeln oder gemeinsam am Rennrechner anhalten und fortsetzen (Taste V für alle). Ihre Handregler müssen ausgeschaltet bleiben. Im freien Fahren und in Meisterschaften hilft die Bildergalerie bei der Fahrzeugwahl. Bei der Fahrerwahl wird das bevorzugte Auto übernommen, sofern es verfügbar ist und keine abweichende manuelle Auswahl vorliegt.
 >
-> Im laufenden Rennen am Rennrechner über localhost „Fahrer-Handys“ öffnen und je Fahrer den passenden QR-Code scannen. Nur im vertrauenswürdigen WLAN nutzen. Weiterfahrt am Rennrechner freigeben.
+> Unter „Fahrerdisplays“ am Rennrechner über localhost den Fahrer wählen und den QR-Code im vertrauten WLAN scannen. Der Link folgt dem Fahrer über Sitzungen hinweg bis zum Trennen oder Dienstneustart. Die Schnellcodes unter „Fahrer-Handys“ gelten für eine Sitzung.
+>
+> Der blaue Handytaster pausiert nur die virtuellen Fahrer. Der rote CHAOS-Taster fordert einen Stopp der gesamten Bahn über die USB-CU an und unterbricht die virtuellen Fahrer. Bei aktivierter Strafe zählt nach CU-Bestätigung der zugeordnete Fahrer als Auslöser. Bleibt die Bestätigung aus, sofort an der CU prüfen. Kein automatischer zweiter Tastendruck. Bei normalem Chaos reagieren virtuelle Fahrer auf das Cockpit-XP-Signal oder den CU-Stopp.
 >
 > „Zufällige Rennereignisse“ sind standardmäßig aus. Bei Regen, Motorproblemen oder Reifenschäden wählen menschliche Fahrer die Arbeit auf dem Handy und halten in der Box an. Die CU erkennt die Boxenbelegung, keinen Stillstand. Die neuen Abläufe wurden simuliert. Der gemeinsame Praxistest mit Handys und Fahrzeugen steht aus.
 >
