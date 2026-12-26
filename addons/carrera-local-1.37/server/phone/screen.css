@@ -287,3 +287,10 @@ footer { display: block; }
 #event.needed { border-color: #ffca76; }
 #actions button:disabled { opacity: .7; }
 #job:empty { display: none; }
+#strategy { font-size:.8rem; color:#b3eaf8; margin:4px 0 }
+#radio {font-size:.85rem; padding:6px 4px;color:var(--accent)}
+#radio summary{cursor:pointer}
+#radio label{display:inline-flex;align-items:center;padding:6px 3px}
+#radio input{width:18px;height:18px}
+#talk{margin:6px 0;background:#355977;min-height:44px}
+#talk[aria-pressed=true]{background:#12624d}

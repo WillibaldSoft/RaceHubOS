@@ -1,3 +1,4 @@
+import {trackLapDistanceM} from "@racehubos/shared";
 import {fitsRing} from "@addon/source/packages/backend/src/services/virtualDrivers.js";
 import { lapHistoryOf } from "../lib/sessions/liveState.js";
 import { resetStoredSession } from "../lib/sessions/storage.js";
@@ -247,7 +248,7 @@ export class SessionService extends EventEmitter {
 
     this.syncService?.chaos?.reset();
     if(this.activeSessionId!==session.id)await this.syncService?.bots?.stop("Sitzungswechsel");
-    this.virtualTrack={name:session.track?.name,ring:fitsRing(session.track?.layout)};
+    this.virtualTrack={distance:trackLapDistanceM(session.track||{}),name:session.track?.name,ring:fitsRing(session.track?.layout)};
     this.activeSessionId = session.id;
     this.activeTrackId = session.trackId;
     // A lap's phase is its session's type; the ladder this replaces spelled out
@@ -372,6 +373,7 @@ export class SessionService extends EventEmitter {
     }
 
     const checkRelease = () => {
+      if(this.syncService?.desk?.saving || this.syncService?.chaos?.saving)throw Error("Einstellungen werden gespeichert");
       if (this.syncService?.raceEvents?.saving) throw Error("Ereignisse werden gespeichert.");
       if (this.cockpitBusy) throw Error("Cockpit-XP verarbeitet noch Daten.");
       if (this.syncService?.bots?.needsRecovery)
@@ -388,6 +390,7 @@ export class SessionService extends EventEmitter {
 
     await this.loadSession(sessionId);
     this.sessionStatus = "active";
+    this.syncService?.desk?.start();
 
     // Start polling to receive CU status and lap data
     this.syncService?.startPolling();
@@ -480,6 +483,7 @@ export class SessionService extends EventEmitter {
    * Reset for new session
    */
   async resetForNewSession() {
+    this.syncService?.desk?.clearSession?.();
     await this.syncService?.reset();
     this.stopHeartbeat();
 
@@ -965,6 +969,7 @@ export class SessionService extends EventEmitter {
       }),
     ]);
 
+    try { this.syncService?.desk?.finish(reason); } catch (error) { console.error("Rennprotokoll", error); }
     // Broadcast to clients with final leaderboard
     this.emit("session:finished", {
       sessionId,
@@ -1020,6 +1025,7 @@ export class SessionService extends EventEmitter {
         if (device.setFuel) await device.setFuel(addr, fuel);
         if (driver) driver._throttled = false;
       } catch (err) {
+        this.syncService?.desk?.notice("R"+(addr+1)+" · Fahrzeugprofil nicht bestätigt");
         console.warn(
           "[SessionService] applyCarConfigs failed for addr",
           addr,

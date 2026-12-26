@@ -140,9 +140,17 @@ export class ChaosPenalty {
     p.retry = false;
     const cu = this.sync.source;
     const requested = restoring ? p.original : p.limit;
-    cu.setSpeed(p.id, this.sync.raceEvents?.cap(p.id, requested) ?? requested)
+    const target=()=>this.sync.raceEvents?.cap(p.id,requested)??requested;
+    const value=target(), generation=cu._connectionGeneration;
+    const valid=()=>this.cars.get(p.id)===p && this.eligible() && !!this.driver(p.id) &&
+      this.sync.sessionService.activeSessionId===p.session && this.sync.source===cu &&
+      cu._connectionGeneration===generation && this.previous?.start===0 &&
+      this.sync.sessionService.sessionStatus!=="paused" && !cu._firmwareLease &&
+      !!p.release===!!restoring && target()===value && cu.speedLevels?.get(p.id)!==0;
+    cu.setSpeed(p.id,value,valid)
       .then(() => {
         p.error = false;
+        this.sync.raceEvents?.applied?.(p.id,value);
         if (restoring && this.cars.get(p.id) === p && !p.retry)
           this.cars.delete(p.id);
       })

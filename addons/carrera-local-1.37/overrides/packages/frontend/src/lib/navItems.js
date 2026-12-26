@@ -1,7 +1,8 @@
 export * from "@base";
 import { allNavItems as base } from "@base";
-import { BookOpen, Import, Bot, Smartphone, CloudRain } from "lucide-react";
+import { BookOpen, Import, Bot, Smartphone, CloudRain, Gauge } from "lucide-react";
 export const allNavItems = [
+  {to:"/rennzentrale",labelKey:"nav.raceDesk",Icon:Gauge},
   ...base.slice(0, -1).flatMap((item) =>
     item.to === "/drivers"
       ? [

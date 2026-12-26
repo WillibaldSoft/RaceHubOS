@@ -1,3 +1,4 @@
+import {TemplateChoice} from "@addon/source/packages/frontend/src/components/DeskControls.jsx";
 import { RaceOverview } from "@addon/source/packages/frontend/src/components/RaceOverview.jsx";
 import { EventBoard } from "@addon/source/packages/frontend/src/components/RaceEvents.jsx";
 import PhoneLinks from "@addon/source/packages/frontend/src/components/PhoneLinks.jsx";
@@ -276,6 +277,7 @@ export default function SessionSection({
 
       {canEdit && (
         <div className="p-4 border-b border-border space-y-3">
+          {session.type !== SessionType.BALANCING && <TemplateChoice key={session.id} session={session.id}/>}
           {session.type !== SessionType.BALANCING && <RaceOverview phase={session.type} connected={deviceConnected && socketConnected} configs={configs} automatic={autoMode} />}
           <ControllersTable
             session={session}

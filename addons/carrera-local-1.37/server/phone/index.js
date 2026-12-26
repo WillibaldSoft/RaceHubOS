@@ -98,6 +98,7 @@ export function driverScreen(s, sync, d, now = Date.now()) {
     interval: gap(sorted[sorted.indexOf(d) - 1]),
     fuel: fuel.available && fuel.enabled ? fuel.raw : null,
     pit,
+    strategy: fuel.fresh ? sync.desk?.advice(id) : null,
     event: sync.raceEvents?.view(id),
     penalty: sync.chaos?.view().find((p) => p.controller === id)?.label,
     chaos: sync.phoneChaos?.view(d),
@@ -144,11 +145,11 @@ export function phoneRouter({ session: s, sync, prisma }, addresses) {
       return res.sendStatus(403);
     next();
   });
-  for (const file of ["index.html", "screen.js", "screen.css"])
+  for (const file of ["index.html", "screen.js", "screen.css", "radio.js"])
     router.get(file === "index.html" ? "/" : "/" + file, (_, res) =>
       res.sendFile(file, { root: import.meta.dirname }),
     );
-  function makeLinks(req, token) {
+  function makeLinks(req, token, prefix="/api/fahrer/#") {
     const ips = addresses?.() ?? [
       ...new Set(
         Object.values(os.networkInterfaces())
@@ -169,13 +170,29 @@ export function phoneRouter({ session: s, sync, prisma }, addresses) {
         ip +
         ":" +
         req.socket.localPort +
-        "/api/fahrer/#" +
+        prefix +
         token;
       return { ip, url, qr: qr(url) };
     });
   }
   // Pairing from the desktop is independent of single-session race links.
   const displays = new Map();
+  sync.displayOnline=id=>Date.now()-displays.get(id)?.last<6000;
+  sync.directorLinks=(req,key)=>makeLinks(req,key,"/api/fahrer/direktion#");
+  router.get("/direktion",(_,res)=>res.sendFile("director.html",{root:import.meta.dirname}));
+  router.get("/direktion.js",(_,res)=>res.sendFile("director.js",{root:import.meta.dirname}));
+  router.use("/leitung",(req,res,next)=>{
+    const desk=sync.desk;
+    if(!desk?.isLive||!desk.share||desk.share.id!==desk.id||desk.share.key!==req.get("X-Leitung"))return res.sendStatus(410);
+    if(req.method==="GET"&&req.path==="/")return res.json(desk.live());
+    if(req.method!=="POST")return res.sendStatus(405);
+    try{
+      if(req.path==="/pause")sync.bots.pauseFromPhone(desk.id);
+      else if(req.path==="/gelb"&&desk.flag==="green")desk.flagSet("yellow");
+      else return res.sendStatus(409);
+      res.json({ok:true});
+    }catch{return res.sendStatus(409)}
+  });
   const local = (req) =>
     ["::1", "127.0.0.1", "::ffff:127.0.0.1"].includes(
       req.socket.remoteAddress,

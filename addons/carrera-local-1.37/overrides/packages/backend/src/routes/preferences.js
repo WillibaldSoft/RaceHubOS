@@ -21,6 +21,7 @@ router.get("/:key", async (req, res) => {
 
 // PUT /api/preferences/:key
 router.put("/:key", async (req, res) => {
+  if (req.params.key === "carrera:desk:v1") return res.sendStatus(403);
   try {
     if (req.params.key === RAIL_INVENTORY_KEY) {
       try {

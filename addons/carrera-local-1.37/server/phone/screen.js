@@ -71,6 +71,7 @@ el("chaos").onclick = async () => {
 function render(d) {
   el("waiting").hidden = !d.waiting;
   if (d.waiting) {
+    window.radioReset?.();
     chaosControl(null);
     el("screen").hidden = true;
     el("stop").disabled = true;
@@ -88,6 +89,7 @@ function render(d) {
   el("recent").hidden = el("recent").previousElementSibling.hidden =
     prefs.history === false;
   service(d.event);
+  window.raceRadio?.(d);
   el("screen").hidden = false;
   document.body.classList.toggle("stale", d.light == null);
   show(
@@ -205,6 +207,7 @@ async function refresh(stop = false) {
     if (n !== seq) return;
     if (r.status === 410) {
       expired = true;
+      window.radioReset?.();
       chaosControl(null);
       el("waiting").hidden = true;
       el("screen").hidden = true;

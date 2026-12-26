@@ -1,3 +1,4 @@
+import {deskRouter} from "@addon/source/packages/backend/src/routes/raceDesk.js";
 import {eventsRouter} from "@addon/source/packages/backend/src/routes/raceEvents.js";
 import {phoneRouter} from "./phone/index.js";
 import {driversRouter} from "@addon/source/packages/backend/src/routes/virtualDrivers.js";
@@ -23,6 +24,7 @@ export default async function register(ctx) {
   ctx.app.use("/api/fahrer", phoneRouter({...ctx.services, prisma:ctx.prisma}));
   ctx.app.use("/api/virtual-controller",virtualControllerRouter(ctx.services.sync));
   ctx.app.use("/api/chaos-penalty", await chaosRouter(ctx));
+  ctx.app.use("/api/rennzentrale",await deskRouter(ctx.services));
   ctx.app.use("/api/catalog", catalog);
   ctx.app.use(
     "/api/addons/track-planner/updates",

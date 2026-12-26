@@ -1,7 +1,7 @@
 // The caller supplies RingPit-filtered CU status, never the raw pit mask.
 // Use one continuous button press across all switches. A fresh pit edge and
 // an actual fuel increase are required before automatically driving away.
-export function fuelRoute(c, status, now, { ring, penalty, occupied }) {
+export function fuelRoute(c, status, now, { ring, penalty, occupied, service=false }) {
   const cfg = c.cfg,
     fuel = status.fuel?.[c.id],
     pit = status.pit?.[c.id];
@@ -31,8 +31,8 @@ export function fuelRoute(c, status, now, { ring, penalty, occupied }) {
     return;
   }
   if (!c.tank) {
-    if (fuel > cfg.fuelAt || pit || occupied) return;
-    c.tank = { phase: "route", at: now };
+    if ((!service && fuel > cfg.fuelAt) || pit || occupied) return;
+    c.tank = { phase: "route", at: now, serviceOnly:service&&fuel>cfg.fuelAt };
   }
   const t = c.tank;
   c.dirty = true;
@@ -53,8 +53,14 @@ export function fuelRoute(c, status, now, { ring, penalty, occupied }) {
       t.high = fuel;
       t.progress = now;
     }
-    if (now - t.progress > 5000) return "Tankstand steigt nicht";
-    if (fuel <= t.start || fuel < cfg.fuelTo) return;
+    if(service){
+      c.zone="Boxenservice";
+      t.progress=now;
+      if(t.serviceOnly||fuel>=cfg.fuelTo)c.lane=false;
+      return;
+    }
+    if (!t.serviceOnly&&now - t.progress > 5000) return "Tankstand steigt nicht";
+    if (!t.serviceOnly&&(fuel <= t.start || fuel < cfg.fuelTo)) return;
     t.phase = "exit";
     t.exit = now;
     // A filled car may leave the pit lane downstream of the finish sensor.

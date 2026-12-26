@@ -9,6 +9,7 @@
     <meta name="theme-color" content="#10141a" />
     <title>RaceHubOS · Fahrer</title>
     <link rel="stylesheet" href="/api/fahrer/screen.css" />
+    <script defer src="/api/fahrer/radio.js"></script>
     <script defer src="/api/fahrer/screen.js"></script>
   </head>
   <body>
@@ -48,6 +49,7 @@
             optimum="15"
           ></meter>
         </div>
+        <div id="strategy" hidden></div>
         <div class="grid top">
           <div>Position<strong id="position"></strong></div>
           <div>Runden<strong id="laps"></strong></div>
@@ -57,6 +59,7 @@
           <div>Bestzeit<b id="best"></b></div>
         </div>
         <p id="virtual" hidden></p>
+        <details id="radio" hidden><summary>Boxenfunk</summary><button id="talk" aria-pressed="false">Boxenfunk einschalten</button><small id="radioState" role="status"></small><label><input id="times" type="checkbox" checked /> Rundenzeiten</label><label><input id="fuelCalls" type="checkbox" checked /> Tank</label><label><input id="raceCalls" type="checkbox" checked /> Rennmeldungen</label></details>
         <details id="more"><summary>Zeiten und Abstände</summary>
         <div class="grid">
           <div>Zwischenzeit<b id="s1"></b></div>

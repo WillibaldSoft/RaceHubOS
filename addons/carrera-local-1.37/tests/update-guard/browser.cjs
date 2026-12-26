@@ -255,6 +255,12 @@ async function api(q) {
   let stops=0;
   const one={name:"Anna Test",car:"Porsche",controller:2,phase:"race",light:0,position:2,count:4,
     laps:13,best:8634,last:9150,fuel:4,elapsed:132000,penalty:"Noch 2 Rd.",recent:[{number:13,time:9150}],stop:"ready"};
+  one.strategy={radio:true,flag:"green",economy:{range:3,due:2,target:15,stops:1}};
+  await handset.addInitScript(()=>{
+    window.calls=[];
+    Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{getVoices:()=>[{localService:true,lang:"de-DE"}],cancel(){},speak(a){window.calls.push(a.text)}}});
+    Object.defineProperty(window,"SpeechSynthesisUtterance",{configurable:true,value:class {constructor(text){this.text=text}}});
+  });
   let chaosCalls=0;
   one.chaos={state:"ready",key:"once"};
   await handset.route("**/api/fahrer/chaos",async route=>{
@@ -293,6 +299,11 @@ async function api(q) {
     }),"Boxenarbeit und Stopp "+width+"x"+height);
   }
   await handset.screenshot({path:path.join(out,"phone.png")});
+  assert.match(await handset.locator('#strategy').textContent(),/Box in 2/);
+  await handset.locator('#radio summary').tap();
+  await handset.locator('#talk').tap();
+  assert.deepEqual(await handset.evaluate(()=>window.calls),["Boxenfunk bereit"]);
+  await handset.locator('#radio summary').tap();
   await handset.getByRole("button",{name:/Regenreifen/}).tap();
   await handset.getByText(/Box anfahren/).waitFor({timeout:4000});
   one.event.working=true;
@@ -417,6 +428,14 @@ async function api(q) {
   await p.reload();
   await p.locator("details#chaos[open]").waitFor();
   await p.locator("#chaos > summary").click();
+  await p.goto(process.env.GUARD_BASE_URL+"/rennzentrale");
+  await p.getByRole("button",{name:"Strategie",exact:true}).click();
+  await p.getByLabel("Reifenverschleiß",{exact:true}).check();
+  await p.getByRole("button",{name:"Strategie speichern"}).click();
+  await p.getByText("Gespeichert",{exact:true}).first().waitFor();
+  assert.equal((await (await fetch(process.env.GUARD_BASE_URL+"/api/rennzentrale")).json()).options.wear,true);
+  await p.screenshot({path:path.join(out,"strategie.png")});
+  await p.goto(process.env.GUARD_BASE_URL+"/settings");
   ok('local-settings');
   assert.equal(await p.getByText(/Ghostcar-Diagnose/).count(),0);
   const controlSummary=p.locator("summary").filter({hasText:"Virtueller Handregler"});

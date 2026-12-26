@@ -354,3 +354,21 @@ test("Chaos ohne Strafen sperrt veraltete, fremde und unbestätigte Befehle", as
   assert(!control.request(d, key));
   assert.equal(count, 1);
 });
+test("Verzögerte Chaos-Schreibvorgänge nach CU-Stopp verwerfen", async()=>{
+ const {sync,source,status}=setup()
+ const chaos=sync.chaos=new ChaosPenalty(sync,penaltyDefaults)
+ chaos.status(status)
+ let valid;
+ source.setSpeed=async(_,__,guard)=>{valid=guard}
+ chaos.apply(0);
+ assert(valid())
+ chaos.status({...status,start:1});
+ assert(!valid())
+});
+test("Regen darf extern gesenktes Tempo nicht erhöhen", async()=>{
+ const {source,tick}=setup()
+ await tick(4)
+ source.speedLevels.set(0,3)
+ await tick(22)
+ assert.equal(source.speedLevels.get(0),3)
+});

@@ -853,6 +853,7 @@ export class VirtualDrivers {
       const uncertain = status.pitUncertain?.[c.id];
       const fault = fuelRoute(c, status, now, {
         ring: this.s.virtualTrack?.ring,
+        service: !!(this.sync.desk?.options.autoService&&this.sync.raceEvents?.cars.get(c.id)?.task),
         penalty: !!this.sync.chaos?.cars.has(c.id),
         occupied:
           uncertain ||
@@ -908,6 +909,7 @@ export class VirtualDrivers {
           c.zone = "Weiterfahrt bis zum Sensor";
         }
       }
+      if(this.sync.desk)c.gas=this.sync.desk.throttle(c.id,c.gas,c.zone);
       const pos = 1 + c.id * 2;
       frame =
         frame.slice(0, pos) +
@@ -1043,7 +1045,7 @@ export class VirtualDrivers {
       c.times[1].length >= 2 &&
       c.times[2].length >= 2 &&
       firstSwitchAt(c) < 2350 &&
-      this.random() < 0.6;
+      this.random() < ({calm:0.2,sport:0.8}[this.sync.desk?.vehicle(c.id)?.style]??0.6);
     c.sector = sector;
     c.at = now;
     c.last = timestamp;

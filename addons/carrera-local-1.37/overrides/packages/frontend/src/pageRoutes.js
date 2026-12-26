@@ -3,6 +3,7 @@ import { PAGE_ROUTES as base } from "@base";
 import { lazy } from "react";
 export const PAGE_ROUTES = [
   ...base,
+  {path:"rennzentrale",Page:lazy(()=>import("@addon/source/packages/frontend/src/pages/RaceDeskPage.jsx"))},
   {
     path: "rennereignisse",
     Page: lazy(

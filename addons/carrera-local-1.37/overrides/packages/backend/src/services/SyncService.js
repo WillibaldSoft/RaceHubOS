@@ -222,6 +222,7 @@ export class SyncService {
     this.raceEvents?.status(status);
     this.lastStatusAt = Date.now();
     this.phoneChaos?.status(status);
+    try { this.desk?.sample(status); } catch (error) { if (!this.desk.storageError) console.error("Rennzentrale", error); this.desk.storageError = true; }
     this.revision++;
     const snapshot = this.getDeviceSnapshot();
     const signature = JSON.stringify([
@@ -327,7 +328,7 @@ export class SyncService {
     // One fresh read only. Never replay a throttle, timer or button command.
     stats.retries++;
     const next = await read(125);
-    if (valid() && next?.type === "status") stats.recovered++;
+    if (valid() && next?.type === "status") { stats.recovered++; if(this.desk)this.desk.health.recovered++; }
     if (valid()) bots.log?.poll(next, source);
     return next?.type === "status" ? next : undefined;
   }
@@ -345,6 +346,7 @@ export class SyncService {
       this.pollTimer = null;
       if (!valid()) return;
       let result;
+      const started=performance.now();
       try {
         // A previous generation may still be waiting for a BLE response.
         if (this._pollInFlight) await this._pollInFlight.catch(() => {});
@@ -355,6 +357,7 @@ export class SyncService {
             const reply = driving ? await this.pollDrivers(source, valid) : this.virtualController?.active
               ? await source.poll(this.virtualController.pitTest ? 220 : 125, !!this.virtualController.pitTest)
               : await source.poll();
+            if(valid())this.desk?.health.record(started,reply);
             if (!driving && valid()) this.bots?.log?.poll(reply, source);
             if (!reply && valid()) this.bots?.stop("Ungültige CU-Antwort");
             if (!reply && valid())
@@ -372,6 +375,7 @@ export class SyncService {
           }
         }
       } catch (error) {
+        if(valid())this.desk?.health.record(started,null,error.code==="CU_RESPONSE_TIMEOUT"?"CU-Zeitüberschreitung":"USB-Abfrage fehlgeschlagen");
         if(valid())await this.bots?.stop(error.code === "CU_RESPONSE_TIMEOUT" ? "USB-Zeitüberschreitung" : "USB-Abfrage fehlgeschlagen");
         if (valid())
           this.virtualController?.cancel(
@@ -411,11 +415,7 @@ export class SyncService {
     if (this._pollInFlight) await this._pollInFlight.catch(() => {});
 
     // Send START — CU will respond with 'T' ack
-    await this.source.start();
-    // START acknowledgement has arrived; read the next live status immediately.
-
-    // Resume polling — next poll should see L1
-    this.startPolling();
+    try { await this.source.start(); } finally { this.startPolling(); }
   }
 
   /**

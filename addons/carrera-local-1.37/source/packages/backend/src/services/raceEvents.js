@@ -1,3 +1,4 @@
+import {speedLimit} from "./raceSafety.js";
 export const defaults = {
   enabled: false,
   practice: true,
@@ -13,7 +14,7 @@ export const defaults = {
   repairSeconds: 10,
   percent: 70,
 };
-const titles = {
+const titles = {soft:"Soft",medium:"Medium",hard:"Hard",
   wet: "Regenreifen",
   dry: "Trockenreifen",
   engine: "Motor reparieren",
@@ -79,7 +80,7 @@ export class RaceEvents {
   }
   summary() {
     if (
-      !this.enabled ||
+      !this.managed ||
       !this.s.isActive() ||
       this.session !== this.s.activeSessionId
     )
@@ -111,6 +112,7 @@ export class RaceEvents {
   get s() {
     return this.sync.sessionService;
   }
+  get managed(){return this.enabled||!!(this.sync.desk?.isLive&&(this.sync.desk.options.wear||this.sync.desk.options.safety))}
   get enabled() {
     return (
       this.rules.enabled &&
@@ -122,7 +124,7 @@ export class RaceEvents {
     const profile = this.sync.bots?.profiles?.get(d.driverId);
     return (
       d.driverId &&
-      (!profile || profile.mode === "human") &&
+      (!profile || profile.mode === "human" || (this.sync.desk?.options.autoService&&profile.autoFuel&&this.s.virtualTrack?.ring)) &&
       !d._throttled &&
       !this.s.hasDriverFinished(d)
     );
@@ -130,20 +132,22 @@ export class RaceEvents {
   original(id) {
     return this.cars.get(id)?.base;
   }
-  cap(id, value) {
-    const c = this.cars.get(id);
-    return c &&
-      this.session === this.s.activeSessionId &&
-      (c.fault || (this.raining && !c.wet))
-      ? Math.min(
-          value,
-          Math.max(1, Math.floor((c.base * this.rules.percent) / 100)),
-        )
-      : value;
+  applied(id,value){
+    const c=this.cars.get(id);
+    if(c){ c.lastApplied=value; c.changed=value!==c.base; }
+  }
+  cap(id,value){
+    const c=this.cars.get(id);
+    const base=c?.base??this.sync.chaos?.cars.get(id)?.original??value;
+    const restricted=c&&this.session===this.s.activeSessionId&&(c.fault||(this.raining&&!c.wet));
+    return speedLimit(value,restricted?Math.max(1,Math.floor(base*this.rules.percent/100)):null,
+      this.sync.desk?.limit(id,base), c?.external);
   }
   options(c) {
     const keys = [];
-    if (this.raining !== c.wet) keys.push(this.raining ? "wet" : "dry");
+    if(this.sync.desk?.options.wear){
+      if(this.raining)keys.push("wet");else keys.push("soft","medium","hard");
+    }else if (this.raining !== c.wet) keys.push(this.raining ? "wet" : "dry");
     if (c.fault) keys.push(c.fault);
     return keys;
   }
@@ -157,7 +161,7 @@ export class RaceEvents {
     if (
       this.ended ||
       !c ||
-      !this.enabled ||
+      !this.managed ||
       this.session !== this.s.activeSessionId ||
       c.driver !== d.driverId ||
       !this.eligible(d) ||
@@ -173,10 +177,10 @@ export class RaceEvents {
   }
   view(id) {
     const c = this.cars.get(id);
-    if (!c || this.session !== this.s.activeSessionId || !this.enabled)
+    if (!c || this.session !== this.s.activeSessionId || !this.managed)
       return null;
     if (this.ended && !c.changed && !c.error && !c.pending) return null;
-    const limit = this.cap(id, c.base);
+    const limit = this.cap(id, this.sync.chaos?.cars.get(id)?.limit??c.base);
     const options = this.options(c).map((key) => ({
       key,
       label: titles[key],
@@ -186,7 +190,7 @@ export class RaceEvents {
       id,
       rain: this.raining,
       rainLeft: Math.ceil(Math.max(0, this.wetUntil - this.elapsed) / 1000),
-      tyres: c.wet ? "Regenreifen" : "Trockenreifen",
+      tyres: this.sync.desk?.options.wear?titles[this.sync.desk.cars.get(id)?.tyre]||"Medium": c.wet ? "Regenreifen" : "Trockenreifen",
       fault:
         c.fault === "engine"
           ? "Motorproblem"
@@ -229,14 +233,10 @@ export class RaceEvents {
     const s = this.s,
       cu = this.sync.source,
       now = this.clock();
-    if (
-      !s?.activeSessionId ||
-      !s.isActive() ||
-      (this.session && this.session !== s.activeSessionId)
-    )
+    if (this.session && (!s?.activeSessionId || !s.isActive() || this.session !== s.activeSessionId))
       this.reset();
     if (
-      !this.enabled ||
+      !this.managed ||
       !s?.activeSessionId ||
       !s.isActive() ||
       !s.sessionConfig?.startedAt ||
@@ -269,7 +269,7 @@ export class RaceEvents {
       }
       return;
     }
-    if (!sensors && this.cars.size) this.end();
+    if (!sensors && this.cars.size && (this.enabled||this.sync.desk?.options.wear)) this.end();
     if (sensors) this.elapsed += dt;
     for (const [id, c] of this.cars)
       if (
@@ -286,9 +286,9 @@ export class RaceEvents {
       let c = this.cars.get(id);
       const chaos = this.sync.chaos?.cars.get(id);
       if (!c) {
-        if (this.ended) continue;
+        if (this.ended&&!this.sync.desk?.options.safety) continue;
         const base = chaos?.original ?? cu.speedLevels?.get(id);
-        if (!sensors || !Number.isInteger(base) || base < 1 || base > 10)
+        if ((!sensors&&!this.sync.desk?.options.safety) || !Number.isInteger(base) || base < 1 || base > 10)
           continue;
         c = {
           id,
@@ -301,6 +301,13 @@ export class RaceEvents {
         };
         this.cars.set(id, c);
       }
+      const bot=this.sync.bots?.profiles?.get(d.driverId);
+      const automatic=bot&&bot.mode!=="human";
+      if(automatic&&!this.ended&&!c.task){
+        const vehicle=this.sync.desk?.cars.get(id);
+        const worn=vehicle&&this.sync.desk.options.wear&&this.sync.desk.life(vehicle)<=12;
+        c.task=c.fault||(this.raining!==c.wet||worn?this.raining?"wet":this.sync.desk.options.wear?"medium":"dry":null);
+      }
       c.pit = sensors && status.pit[id] === true && !status.pitUncertain?.[id];
       if (c.task && !this.options(c).includes(c.task)) {
         c.task = null;
@@ -308,14 +315,17 @@ export class RaceEvents {
         c.working = false;
       }
       if (c.task) {
-        if (!c.pit || !dt || chaos?.visit) {
+        if (!c.pit || !dt || chaos?.visit || (automatic&&!this.sync.bots?.cars.some(b=>b.id===id&&b.tank?.phase==="fill"&&b.pausedAt==null))) {
           c.ms = 0;
           c.working = false;
         } else {
           if (c.working) c.ms += dt;
           c.working = true;
           if (c.ms >= this.duration(c.task) * 1000) {
-            if (c.task === "wet" || c.task === "dry") c.wet = c.task === "wet";
+            if (["wet","dry","soft","medium","hard"].includes(c.task)){
+             c.wet=c.task==="wet";const v=this.sync.desk?.cars.get(id);
+             if(v){v.tyre=c.task==="dry"?"medium":c.task;v.age=0}
+            }
             else c.fault = null;
             c.message = titles[c.task] + " · erledigt";
             c.task = null;
@@ -325,12 +335,16 @@ export class RaceEvents {
         }
       }
     }
-    if (sensors && this.elapsed >= this.next) this.draw();
+    if (this.enabled && sensors && this.elapsed >= this.next) this.draw();
     // Only one guarded write at a time. Never increase a finish throttle or
     // override a pending chaos write, a hardware stop or a new connection.
     for (const c of this.cars.values()) {
       const id = c.id,
         p = this.sync.chaos?.cars.get(id);
+      const actual=cu.speedLevels?.get(id);
+      if(!p && actual>0 && actual<c.base && actual!==c.lastApplied && this.busy!==c)
+        c.external=actual;
+      if(actual===c.base)c.external=null;
       if (this.cap(id, c.base) < c.base) c.changed = true;
       if (p?.busy || p?.retry || p?.release) continue;
       const target = this.cap(id, p?.limit ?? c.base);
@@ -369,6 +383,7 @@ export class RaceEvents {
         this.cap(id, p?.limit ?? c.base) === target;
       cu.setSpeed(id, target, valid)
         .then(() => {
+          c.lastApplied=target;
           c.error = false;
           c.pending = false;
           c.changed = target !== c.base;
