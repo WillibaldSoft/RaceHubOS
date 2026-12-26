@@ -18,7 +18,7 @@ import PitAdviceSettings from "@addon/source/packages/frontend/src/components/ra
 import RaceScreenSettingsCard from "@addon/source/packages/frontend/src/components/race/RaceScreenSettingsCard.jsx";
 import RaceAlertsSettings from "@addon/source/packages/frontend/src/components/race/RaceAlertsSettings.jsx";
 import DataSettings from "@addon/source/packages/frontend/src/components/DataSettings.jsx";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import AppearanceSettings from "@/components/settings/AppearanceSettings";
 import ApplicationPanel from "@/components/settings/ApplicationPanel";
@@ -37,7 +37,7 @@ function SettingsSection({ title, children }) {
       }}
     >
       <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-xl p-5 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-        <h2 className="text-xl font-semibold">{title}</h2>
+        <h2 className="text-base font-semibold">{title}</h2>
         <ChevronDown
           aria-hidden="true"
           className="size-5 shrink-0 transition-transform group-open:rotate-180"
@@ -82,6 +82,11 @@ const groups = [
         "Fahrprofil, Regler, Auto anlernen, Weichen und Tankstopps",
         DriverSettings,
       ],
+      [
+        "Fahrerdisplays",
+        "Handy per QR-Code verbinden, Anzeigen auswählen und Verbindung trennen",
+        "/fahrerdisplays",
+      ],
     ],
   ],
   [
@@ -90,7 +95,7 @@ const groups = [
     [
       [
         "Boxenhinweise",
-        "Tankempfehlungen und Tankplatz-Anzahl",
+        "Tankempfehlungen und verfügbare Tankplätze",
         PitAdviceSettings,
       ],
       [
@@ -106,11 +111,6 @@ const groups = [
     "Anzeigen und Ton",
     Monitor,
     [
-      [
-        "Fahrerdisplays",
-        "Handy per QR-Code verbinden, Anzeigen auswählen und Verbindung trennen",
-        "/fahrerdisplays",
-      ],
       ["Rennbildschirm", "Live-Anzeige und Layout", RaceScreenSettingsCard],
       [
         "Renngeräusche",
@@ -175,21 +175,53 @@ const groups = [
     ],
   ],
 ];
+const aliases = new Map([
+  [
+    ChaosSettings,
+    "Chaos Auslöser Verursacher übertragen Notstopp Weichentaste Strafe Drosselung Strafzeit Reparaturzeit",
+  ],
+  [
+    DriverSettings,
+    "Dom Fritz KI Bot Autopilot Bremse Tempo Geschwindigkeit Boxengasse Tankplatz Belegung Weiche Gas K1",
+  ],
+  [
+    EventSettings,
+    "Wetter Regen Regenreifen Schäden Defekt Boxengasse Service Motorproblem",
+  ],
+  [PitAdviceSettings, "Boxengasse Tanken Tankplatz Tankplätze"],
+  [ChaosDiagnosis, "Weichentaste Platine Cockpit XP Klick"],
+  ["/fahrerdisplays", "Telefon Smartphone QR Code Display WLAN"],
+  [DataSettings, "Sichern Wiederherstellen Datenbank"],
+]);
 const normalize = (value) =>
   value
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/ß/g, "ss")
+    .replace(/[^a-z0-9]/g, "");
 export default function Settings() {
   const { t } = useTranslation("settings");
   useExtensions();
   const [query, search] = useState("");
   const [category, choose] = useState("");
-  const terms = normalize(query.trim()).split(/\s+/);
-  const matches = (group, [title, hint]) =>
+  useEffect(() => {
+    if (window.location.hash === "#chaos") {
+      const section = document.getElementById("chaos");
+      if (section) {
+        section.open = true;
+        section.scrollIntoView({ block: "start" });
+        section.querySelector("summary")?.focus({ preventScroll: true });
+      }
+    }
+  }, []);
+  const terms = query.trim().split(/\s+/).map(normalize);
+  const matches = (group, [title, hint, Panel]) =>
     (!category || category === group) &&
     terms.every((word) =>
-      normalize([group, title, hint, tx(title)].join(" ")).includes(word),
+      normalize(
+        [group, title, hint, tx(title), aliases.get(Panel)].join(" "),
+      ).includes(word),
     );
   const reset = () => {
     choose("");
@@ -237,6 +269,17 @@ export default function Settings() {
             </button>
           ))}
         </div>
+        {!!query && !!count && (
+          <div
+            role="status"
+            className="flex items-center justify-between text-sm text-muted-foreground"
+          >
+            {count} Treffer
+            <button type="button" className="underline" onClick={reset}>
+              Suche löschen
+            </button>
+          </div>
+        )}
         {!count && (
           <p role="status">
             Keine passende Einstellung gefunden.{" "}
@@ -268,7 +311,7 @@ export default function Settings() {
                 <div
                   key={title}
                   hidden={!matches(group, item)}
-                  className="min-w-0"
+                  className="min-w-0 has-[>details[open]]:col-span-full"
                 >
                   {typeof Panel === "string" ? (
                     <Link

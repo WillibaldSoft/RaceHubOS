@@ -61,7 +61,7 @@ export default function NavigationSettings() {
   }
   return (
     <section className="rounded-xl border bg-card p-5 space-y-4" aria-label={tx('Navigationssymbole anpassen')}>
-      <h2 className="text-xl font-semibold">{tx('Navigationssymbole anpassen')}</h2>
+      <h2 className="sr-only">{tx('Navigationssymbole anpassen')}</h2>
       <p className="text-sm text-muted-foreground">
         {tx(
           'Wähle für jeden Menüpunkt ein farbiges Symbol oder ein Emoji. Gespeicherte Änderungen bleiben nach einem Neustart erhalten. Die Vorschau steht jeweils links neben dem Namen.'
@@ -145,6 +145,7 @@ export default function NavigationSettings() {
           'Bei Emojis bestimmt dein Browser die Motivfarben; die gewählte Farbe färbt deren Hintergrundkachel. Admin-Menüpunkte bleiben nur im Administratormodus sichtbar.'
         )}
       </p>
+      <div className="sticky bottom-0 space-y-1 border-t bg-card py-3">
       <div className="flex gap-3 flex-wrap">
         <button
           type="button"
@@ -178,6 +179,7 @@ export default function NavigationSettings() {
           {tx(message)}
         </p>
       )}
+      </div>
     </section>
   )
 }

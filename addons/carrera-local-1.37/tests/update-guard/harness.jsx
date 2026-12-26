@@ -1,3 +1,4 @@
+import { EventBoard } from "../../../addons/carrera-local/source/packages/frontend/src/components/RaceEvents.jsx";
 import { DriverControl, DriverBar } from "../../../addons/carrera-local/source/packages/frontend/src/components/VirtualDrivers.jsx";
 import DriverFuel from "../../../addons/carrera-local/source/packages/frontend/src/components/race/FuelPanel.jsx";
 import PhoneLinks from "../../../addons/carrera-local/source/packages/frontend/src/components/PhoneLinks.jsx";
@@ -46,6 +47,12 @@ function ListTest() {
 function Harness() {
   const [mode, setMode] = useState("blocked");
   window.renderCase = setMode;
+  if(mode==="service"||mode==="working"){
+    const car={id:0,tyres:"Trockenreifen",limit:7,base:10,task:"wet",working:mode==="working",remaining:4,rainLeft:39,options:[{key:"wet",label:"Regenreifen",seconds:6}]};
+    return <DeviceContext.Provider value={{raceEvents:{cars:[car],session:"event",rain:true}}}>
+      <EventBoard session="event" entries={[{controller:0,driver}]}/>
+    </DeviceContext.Provider>;
+  }
   if (mode === "analysis")
     return (
       <LapAnalysis

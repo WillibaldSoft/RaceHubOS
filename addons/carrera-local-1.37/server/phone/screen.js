@@ -107,6 +107,7 @@ function render(d) {
                 : "● Live",
   );
   show("name", d.name);
+  el("screen").classList.toggle("inBox", d.pit === true);
   show("reg", "R" + d.controller);
   show("car", d.car);
   show(
@@ -250,7 +251,13 @@ refresh();
 let optionKey;
 function service(e) {
   el("event").hidden = !e;
-  if (!e) return;
+  if (!e) {
+    optionKey = null;
+    show("feedback", "");
+    return;
+  }
+  el("event").classList.toggle("working", !!e.working);
+  el("event").classList.toggle("needed", !e.working && e.options.length > 0);
   show("weather", e.rain ? "Regen · " + e.rainLeft + " s" : "Trocken");
   show("tyres", e.tyres);
   show(
@@ -276,6 +283,7 @@ function service(e) {
   const key = JSON.stringify([e.options, e.task]);
   if (optionKey === key) return;
   optionKey = key;
+  show("feedback", "");
   el("actions").replaceChildren(
     ...e.options.map((o) => {
       const button = document.createElement("button");
@@ -285,6 +293,7 @@ function service(e) {
       button.onclick = async () => {
         if (expired || stopping) return;
         button.disabled = true;
+        show("feedback", "Auswahl wird übertragen …");
         try {
           const res = await fetch("/api/fahrer/service/" + o.key, {
             method: "POST",

@@ -1,3 +1,4 @@
+import { RuleStatus } from "./RaceOverview";
 import { useEffect, useState } from "react";
 import { useSession } from "@/context/SessionContext";
 import { useDevice } from "@/context/DeviceContext";
@@ -98,7 +99,7 @@ export function ChaosControl() {
             <span>
               {chaosChoice.trigger == null
                 ? "Nur bei einem Abflug den Fahrer auswählen."
-                : "Bei Übertragung · " +
+                : "Verursacher auswählen · Bei Übertragung " +
                   chaosChoice.transferDuration +
                   " " +
                   chaosChoice.unit}
@@ -273,9 +274,14 @@ export function ChaosSettings() {
     );
   }
   return (
-    <details className="rounded-xl border bg-card p-5">
+    <details id="chaos" className="scroll-mt-4 rounded-xl border bg-card p-4">
       <summary className="cursor-pointer font-semibold">
         Automatische Chaos-Strafe &amp; Überwachung
+        <RuleStatus
+          kind="chaos"
+          rules={rules}
+          dirty={message.includes("nicht gespeichert")}
+        />
       </summary>
       {rules && (
         <form
@@ -286,9 +292,9 @@ export function ChaosSettings() {
           }}
         >
           <p>
-            Für gestartete Sitzungen mit USB und Cockpit-XP. Kanal 3 ist für
-            Chaos reserviert. Die Strafe wird beim Stopp zugeordnet. Die
-            Drosselung beginnt bei Grün.
+            Die CU bestätigt den Stopp. Bei Grün gilt das gewählte Tempolimit.
+            Während der Unterbrechung kann die Strafe einem anderen Fahrer
+            zugewiesen werden.
           </p>
           <label className="block">
             Freigabe der Originalgeschwindigkeit
@@ -296,9 +302,10 @@ export function ChaosSettings() {
               className={field}
               value={rules.mode}
               onChange={(e) => {
-                if (e.target.value === "off")
+                if (e.target.value === "off") {
+                  msg("Änderungen noch nicht gespeichert");
                   set({ ...rules, mode: "off", emergencyStop: false });
-                else change("mode", e.target.value);
+                } else change("mode", e.target.value);
               }}
             >
               <option value="off">Für alle Fahrmodi ausgeschaltet</option>
@@ -545,17 +552,20 @@ export function ChaosSettings() {
               </fieldset>
             </>
           )}
-          <button
-            disabled={
-              busy ||
-              (rules.mode !== "off" &&
-                rules.emergencyStop &&
-                rules.stopDelayMs + 300 > rules.windowMs)
-            }
-            className="rounded-md bg-primary px-4 py-2 text-primary-foreground"
-          >
-            Speichern
-          </button>
+          <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t bg-card py-3">
+            <button
+              disabled={
+                busy ||
+                (rules.mode !== "off" &&
+                  rules.emergencyStop &&
+                  rules.stopDelayMs + 300 > rules.windowMs)
+              }
+              className="rounded-md bg-primary px-4 py-2 text-primary-foreground"
+            >
+              Speichern
+            </button>
+            <span role="status">{message}</span>
+          </div>
         </form>
       )}
       {chaosPenalties.map((p) => (
@@ -568,9 +578,7 @@ export function ChaosSettings() {
           Regler {p.controller + 1} manuell freigeben
         </button>
       ))}
-      <p role="status" className="mt-2 text-sm">
-        {message}
-      </p>
+      {!rules && message && <p role="alert">{message}</p>}
     </details>
   );
 }

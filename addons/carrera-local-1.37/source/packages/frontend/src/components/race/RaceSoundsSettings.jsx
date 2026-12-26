@@ -54,7 +54,7 @@ export default function RaceSoundsSettings() {
   const activity = soundActivity(config, drivers)
   return (
     <section className="rounded-xl border bg-card p-5 space-y-4" aria-label={tx('Renngeräusche')}>
-      <h2 className="text-xl font-semibold">{tx('Renngeräusche')}</h2>
+      <h2 className="sr-only">{tx('Renngeräusche')}</h2>
       <p className="text-sm text-muted-foreground">
         {tx(
           'Echte Tonaufnahmen: Zuschauer auf der Tribüne, Applaus, ein vorbeifahrender Formel-1-Wagen und ein Druckluft-Schlagschrauber. Nur während einer laufenden freien Sitzung mit aktiver CU; bei Pause und Stopp ist Ruhe. Ansagen haben Vorrang.'
@@ -147,13 +147,18 @@ export default function RaceSoundsSettings() {
             {config.intensity === 0 || !config.enabled ? tx('Aus') : `≈ ${Math.round(activity.delay / 1000)} s`}
           </p>
         </div>
-        <div className="flex flex-wrap gap-3">
+        <div className="sticky bottom-0 flex flex-wrap items-center gap-3 border-t bg-card py-3">
           <button type="button" className="rounded bg-primary text-primary-foreground px-4 py-2" onClick={save}>
             {tx(busy ? 'Wird gespeichert …' : 'Renngeräusche speichern')}
           </button>
           <button type="button" className="rounded border px-4 py-2" onClick={() => audio.current.stop()}>
             {tx('Hörprobe stoppen')}
           </button>
+      {message && (
+        <p role="status" className="text-sm">
+          {message}
+        </p>
+      )}
         </div>
       </fieldset>
       <p className="text-xs text-muted-foreground">
@@ -176,11 +181,6 @@ export default function RaceSoundsSettings() {
           {tx('Alle Audioquellen')}
         </a>
       </p>
-      {message && (
-        <p role="status" className="text-sm">
-          {message}
-        </p>
-      )}
     </section>
   )
 }

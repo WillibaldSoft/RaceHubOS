@@ -281,3 +281,9 @@ footer { display: block; }
 #stop:enabled { background: #355977; }
 #stop:active { background: #213e58; }
 #notice.alert { color: #ffca76; font-weight: bold; }
+
+#event.working { background: #103b32; border-color: var(--accent); }
+#event.working #job, .inBox #pit { color: var(--accent); font-weight: 750; }
+#event.needed { border-color: #ffca76; }
+#actions button:disabled { opacity: .7; }
+#job:empty { display: none; }

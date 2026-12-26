@@ -1,3 +1,4 @@
+import { RaceOverview } from "@addon/source/packages/frontend/src/components/RaceOverview.jsx";
 import { EventBoard } from "@addon/source/packages/frontend/src/components/RaceEvents.jsx";
 import PhoneLinks from "@addon/source/packages/frontend/src/components/PhoneLinks.jsx";
 import {DriverBar} from "@addon/source/packages/frontend/src/components/VirtualDrivers.jsx";
@@ -268,13 +269,14 @@ export default function SessionSection({
         <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
           <DriverBar session={session.id} />
           <PhoneLinks key={session.id} session={session.id} />
-          <EventBoard session={session.id}/>
+          <EventBoard session={session.id} entries={entries}/>
         </div>
       )}
       {controlsAtTop && actions}
 
       {canEdit && (
         <div className="p-4 border-b border-border space-y-3">
+          {session.type !== SessionType.BALANCING && <RaceOverview phase={session.type} connected={deviceConnected && socketConnected} configs={configs} automatic={autoMode} />}
           <ControllersTable
             session={session}
             configs={configs}

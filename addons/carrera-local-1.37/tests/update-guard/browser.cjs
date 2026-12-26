@@ -150,6 +150,10 @@ async function api(q) {
       );
     }),
   );
+  const beforeStart=p.getByRole("region",{name:"Vor dem Start"});
+  await beforeStart.getByText("1 vollständig zugeordnet").waitFor();
+  assert.equal(await beforeStart.getByRole("link").count(),4);
+  await p.screenshot({path:path.join(out,"start-preview.png")});
   ok("session-start-block");
   await p.evaluate(() => window.renderCase("ready"));
   await p.waitForTimeout(100);
@@ -170,6 +174,11 @@ async function api(q) {
   await p.getByRole("option",{name:/Weitere Person/}).click();
   assert.equal(await p.evaluate(()=>window.calls.saved.drivers.find(d=>d.driverId==="extra").carId),"second");
   ok("assignment-previews");
+  await p.evaluate(()=>window.renderCase("service"));
+  await p.locator("summary").filter({hasText:"Testfahrer – Regenreifen vorgemerkt · Box anfahren"}).click();
+  assert.equal(await p.getByRole("button",{name:/Regenreifen/}).getAttribute("aria-pressed"),"true");
+  await p.evaluate(()=>window.renderCase("working"));
+  await p.locator("summary").filter({hasText:"noch 4 s · stehen bleiben"}).waitFor();
   await p.evaluate(() => window.renderCase("reset"));
   const reset = p.getByRole("button", { name: "Zurücksetzen", exact: true });
   await reset.click();
@@ -395,10 +404,19 @@ async function api(q) {
   assert(await p.locator('summary').getByText('Renngeräusche',{exact:true}).isVisible());
   assert(await p.locator('summary').getByText('Datensicherung und Rücksicherung',{exact:true}).isVisible());
   const finder=p.getByRole("searchbox",{name:"Einstellungen suchen"});
+  await finder.fill("wetter");
+  assert(await p.locator("summary").filter({hasText:"Zufällige Rennereignisse"}).isVisible());
+  await finder.fill("QR Code");
+  assert(await p.locator("section").getByRole("link",{name:"Fahrerdisplays"}).first().isVisible());
   await finder.fill("Regen");
   assert(await p.locator("summary").filter({hasText:"Zufällige Rennereignisse"}).isVisible());
   assert(!(await p.locator("summary").filter({hasText:"Chaos-Diagnose"}).isVisible()));
   await p.getByRole("button",{name:"Alle",exact:true}).first().click();
+  await p.screenshot({path:path.join(out,"settings-preview.png")});
+  await p.goto(process.env.GUARD_BASE_URL+"/settings#chaos");
+  await p.reload();
+  await p.locator("details#chaos[open]").waitFor();
+  await p.locator("#chaos > summary").click();
   ok('local-settings');
   assert.equal(await p.getByText(/Ghostcar-Diagnose/).count(),0);
   const controlSummary=p.locator("summary").filter({hasText:"Virtueller Handregler"});
@@ -479,6 +497,7 @@ async function api(q) {
   await p.getByRole("heading",{name:"Fahrerdisplays",exact:true}).waitFor();
   const opened=p.waitForResponse(r=>r.url().includes("/api/fahrer/displays/")&&r.request().method()==="POST");
   await p.getByRole("button",{name:"QR-Code anzeigen"}).click();
+  assert(await p.getByRole("group",{name:"Schnellwahl Fahrer"}).isVisible());
   await p.getByLabel("Größere Schrift").check();
   await p.getByRole("button",{name:"Anzeige speichern"}).click();
   await p.getByText(/Gespeichert · Das Handy/).waitFor();

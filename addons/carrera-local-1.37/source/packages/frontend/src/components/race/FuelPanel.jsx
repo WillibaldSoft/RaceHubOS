@@ -33,7 +33,12 @@ export function FuelStartHint({ fuel }) {
 
 export default function DriverFuel({ controller, name }) {
   const levels = useContext(DriverFuelContext)
-  const service = useDevice().chaosPenalties?.find(p => p.controller === controller && p.separateVisit)
+  const device = useDevice()
+  const event = device.raceEvents?.cars?.find(c => c.id === controller)
+  const job = event?.options?.find(o => o.key === event.task)
+  const action = event?.error ? 'CU prüfen' : event?.working ? (job?.label || 'Service')+' · '+event.remaining+' s' :
+    job ? 'Zur Box · '+job.label : event?.fault || (event?.options?.some(o=>o.key==='wet') ? 'Regenreifen möglich' : null)
+  const service = device.chaosPenalties?.find(p => p.controller === controller && p.separateVisit)
   const { t } = useTranslation('race')
   const fuel = Number.isInteger(controller) && levels?.[controller]
   if (!fuel) return <DriverPause controller={controller} />
@@ -89,6 +94,7 @@ export default function DriverFuel({ controller, name }) {
           low && <TriangleAlert className="size-3.5 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
         )}
       </div>
+      {action && <span className="mt-1 inline-block rounded bg-amber-200 px-1.5 py-0.5 text-xs font-bold not-italic text-amber-950">{action}</span>}
       <DriverPenalty controller={controller} />
       <DriverPause controller={controller} />
     </>

@@ -241,10 +241,12 @@ export default function RaceScreenSettings() {
           </div>
         </CardContent>
       </Card>
+      <div className="sticky bottom-0 flex flex-wrap items-center gap-3 border-t bg-background py-3">
       <Button disabled={busy} data-testid="race-screen-save" onClick={save}>
         {t('save')}
       </Button>
       {message && <p role="status">{message}</p>}
+      </div>
     </div>
   )
 }

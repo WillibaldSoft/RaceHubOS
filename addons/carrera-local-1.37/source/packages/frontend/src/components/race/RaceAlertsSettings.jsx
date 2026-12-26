@@ -42,7 +42,7 @@ export default function RaceAlertsSettings() {
   }
   return (
     <section className="rounded-xl border bg-card p-5 space-y-4" aria-label={tx('Tankwarnungen und Unterbrechungen')}>
-      <h2 className="text-xl font-semibold">{tx('Tankwarnungen und Unterbrechungen')}</h2>
+      <h2 className="sr-only">{tx('Tankwarnungen und Unterbrechungen')}</h2>
       <p className="text-sm text-muted-foreground">
         {tx(
           'Warnungen gelten für alle zugewiesenen Regler während einer laufenden Sitzung. Eine Reservewarnung und eine Leermeldung pro Tankzyklus; erneute Warnung erst nach Auftanken über Reserve + 1. Bei fehlenden CU-Daten keine Tankansage.'
@@ -130,6 +130,7 @@ export default function RaceAlertsSettings() {
           'CU-Stopp und Verbindungsverlust werden deutlich gemeldet, halten die Sitzungszeit aber nicht automatisch an. „Sitzung pausieren“ verwendet die vorhandene Pausefunktion. „Fortsetzen vorbereiten“ aktiviert die CU-Startampel; das Rennen nicht blind automatisch fortsetzen.'
         )}
       </p>
+      <div className="sticky bottom-0 space-y-1 border-t bg-card py-3">
       <div className="flex gap-3 flex-wrap">
         <button
           className="bg-primary text-primary-foreground rounded px-4 py-2"
@@ -155,6 +156,7 @@ export default function RaceAlertsSettings() {
         ))}
       </div>
       {message && <p role="status">{tx(message)}</p>}
+      </div>
     </section>
   )
 }

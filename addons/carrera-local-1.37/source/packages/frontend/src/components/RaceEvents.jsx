@@ -1,3 +1,4 @@
+import { RuleStatus } from "./RaceOverview";
 import { useEffect, useState } from "react";
 import { useDevice } from "@/context/DeviceContext";
 const path = "/api/race-events";
@@ -22,6 +23,9 @@ export function EventSettings({ expanded = false }) {
   const [values, set] = useState(null),
     [notice, say] = useState(""),
     [busy, lock] = useState(false);
+  useEffect(() => {
+    void load(false);
+  }, []);
   async function load(save) {
     lock(true);
     try {
@@ -55,6 +59,11 @@ export function EventSettings({ expanded = false }) {
     >
       <summary className="font-semibold cursor-pointer">
         Zufällige Rennereignisse
+        <RuleStatus
+          kind="events"
+          rules={values}
+          dirty={notice.includes("nicht gespeichert")}
+        />
       </summary>
       {values && (
         <fieldset className="mt-4 space-y-3" disabled={busy}>
@@ -108,69 +117,115 @@ export function EventSettings({ expanded = false }) {
               </label>
             ))}
           </div>
-          <p className="text-sm">
-            Für Handregler an der USB-CU mit aktiver Boxenerkennung. Regen
-            betrifft alle manuellen Fahrer. Ein Defekt trifft einen zufälligen
-            Fahrer. Die Zeit läuft nur bei freier Fahrt. Nach Regenende entfällt
-            die Regenbegrenzung.
+          <p className="rounded-lg bg-muted p-3 text-sm">
+            Bei Regen oder Schaden bleiben {values.percent} % Tempo. Boxenarbeit
+            am Handy oder Rennrechner auswählen und in der Box anhalten. Wer zu
+            früh ausfährt, beginnt beim nächsten Stopp von vorn.
           </p>
-          <p className="text-sm">
-            Arbeit per Handy oder am Rennrechner wählen und für die gesamte
-            Servicezeit in der Box stehen bleiben. Die CU meldet den
-            Boxenbereich, keinen Stillstand. Bei vorzeitiger Ausfahrt beginnt
-            die Arbeit beim nächsten Besuch von vorn.
-          </p>
-          <button
-            type="button"
-            className="rounded bg-primary text-primary-foreground px-4 py-2"
-            onClick={() => load(true)}
-          >
-            Ereignisse speichern
-          </button>
+          <details className="text-sm">
+            <summary className="cursor-pointer font-semibold">
+              Voraussetzungen und Ablauf
+            </summary>
+            <p className="text-sm">
+              Für Handregler an der USB-CU mit aktiver Boxenerkennung. Regen
+              betrifft alle manuellen Fahrer. Ein Defekt trifft einen zufälligen
+              Fahrer. Die Zeit läuft nur bei freier Fahrt. Nach Regenende
+              entfällt die Regenbegrenzung.
+            </p>
+            <p className="text-sm">
+              Arbeit per Handy oder am Rennrechner wählen und für die gesamte
+              Servicezeit in der Box stehen bleiben. Die CU meldet den
+              Boxenbereich, keinen Stillstand. Bei vorzeitiger Ausfahrt beginnt
+              die Arbeit beim nächsten Besuch von vorn.
+            </p>
+          </details>
+          <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t bg-card py-3">
+            <button
+              type="button"
+              className="rounded bg-primary text-primary-foreground px-4 py-2"
+              onClick={() => load(true)}
+            >
+              Ereignisse speichern
+            </button>
+            <span role="status">{notice}</span>
+          </div>
         </fieldset>
       )}
-      <p role="status">{notice}</p>
+      {!values && <p role="status">{notice || "Lädt …"}</p>}
     </details>
   );
 }
-export function EventBoard({ session }) {
+export function EventBoard({ session, entries = [] }) {
   const { raceEvents: state } = useDevice();
   const [message, set] = useState("");
+  const [busy, lock] = useState(false);
   if (!state || state.session !== session) return null;
+  const name = (c) =>
+    entries.find((d) => d.controller === c.id)?.driver?.name ||
+    "R" + (c.id + 1);
+  const attention = state.cars.filter(
+    (c) => c.error || (!state.ended && (c.fault || c.task || c.limit < c.base)),
+  );
+  const job = (c) =>
+    c.options.find((o) => o.key === c.task)?.label || "Service";
+  const label = (c) =>
+    c.error
+      ? "CU prüfen"
+      : c.working
+        ? job(c) + " · noch " + c.remaining + " s · stehen bleiben"
+        : c.task
+          ? job(c) + " vorgemerkt · Box anfahren"
+          : c.fault || "Reifen prüfen";
   async function send(action, body = {}) {
+    if (
+      busy ||
+      (action === "end" &&
+        !window.confirm(
+          "Alle Rennereignisse für diese Sitzung beenden und die Tempolimits der Ereignisse aufheben?",
+        ))
+    )
+      return;
+    lock(true);
     const res = await fetch(path + "/" + action, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...body, session }),
     }).catch(() => null);
+    lock(false);
     set(
       res?.ok ? "" : "Änderung nicht bestätigt. Bitte am Rennrechner prüfen.",
     );
   }
   return (
-    <details className="w-full rounded border px-3 py-2 text-sm">
+    <details
+      className={
+        "w-full rounded-lg border px-3 py-2 text-sm " +
+        (attention.length ? "border-amber-500 bg-amber-500/10" : "")
+      }
+    >
       <summary className="cursor-pointer font-semibold">
         {state.ended
-          ? "Geschwindigkeit wird zurückgestellt"
+          ? "Tempo wird zurückgestellt"
           : state.rain
-            ? "Regen · Boxenservice"
-            : "Rennereignisse · Trocken"}{" "}
-        {state.cars
-          .filter((c) => c.fault || c.error)
-          .map(
-            (c) =>
-              " · R" + (c.id + 1) + " " + (c.error ? "CU prüfen" : c.fault),
-          )}
+            ? "Regen" +
+              (state.cars[0]?.rainLeft
+                ? " · " + state.cars[0].rainLeft + " s"
+                : "")
+            : "Trocken"}
+        {attention.map((c) => " · " + name(c) + " – " + label(c)).join("")}
+        <span className="ml-2 underline">Boxenservice</span>
       </summary>
       {state.cars.map((c) => (
         <div key={c.id} className="mt-2 flex flex-wrap items-center gap-2">
-          R{c.id + 1} · {c.tyres}{" "}
+          <strong>{name(c)}</strong> · {c.tyres}{" "}
           {c.limit < c.base && "· Limit " + c.limit + "/" + c.base}{" "}
           {c.pending && "· CU ausstehend"}
           {c.options.map((o) => (
             <button
               type="button"
-              className="rounded border p-2"
+              disabled={busy}
+              aria-pressed={c.task === o.key}
+              className="rounded-lg border bg-card p-2 font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:opacity-60"
               onClick={() => send("service", { id: c.id, task: o.key })}
               key={o.key}
             >
@@ -179,7 +234,7 @@ export function EventBoard({ session }) {
                 ? c.working
                   ? c.remaining + " s"
                   : "✓ vorgemerkt"
-                : ""}
+                : o.seconds + " s"}
             </button>
           ))}
           {c.message}
@@ -189,12 +244,13 @@ export function EventBoard({ session }) {
         <button
           type="button"
           className="mt-3 rounded border p-2"
+          disabled={busy}
           onClick={() => send("end")}
         >
           Ereignisse für diese Sitzung beenden
         </button>
       )}
-      {message}
+      <span role="status">{message}</span>
     </details>
   );
 }

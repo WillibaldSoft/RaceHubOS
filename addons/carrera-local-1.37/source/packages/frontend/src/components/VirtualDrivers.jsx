@@ -206,12 +206,10 @@ export function DriverSettings({ standalone = false }) {
         Virtuelle Fahrer · Fröhlichring
       </summary>
       <div className="mt-4 space-y-3">
-        <p>
-          Das Profil folgt dem Fahrer. In der Startaufstellung Fahrer und Auto
-          einem beliebigen freien Regler von 1 bis 6 zuordnen. Echte Fahrer
-          behalten ihren Handregler. Für virtuelle Fahrer den jeweiligen
-          Handregler ausschalten. Zugeordnete virtuelle Fahrer starten bei Grün
-          automatisch.
+        <p className="rounded-lg bg-muted p-3">
+          <strong>Profil wählen → Auto zuordnen → speichern.</strong> In der
+          Startaufstellung einen freien Regler wählen und dessen Handregler
+          ausschalten. Der virtuelle Fahrer startet bei Grün.
         </p>
         {(recovery?.releaseFailed || recovery?.pendingBrakes?.length > 0) && (
           <Recovery state={recovery} onRecover={recover} busy={busy} />
@@ -233,6 +231,10 @@ export function DriverSettings({ standalone = false }) {
                   }
                 >
                   <strong className="block truncate text-base">{p.name}</strong>
+                  <span className="block truncate font-medium text-muted-foreground">
+                    {cars.find((c) => c.id === p.preferredCarId)?.model ||
+                      "Kein Auto zugeordnet"}
+                  </span>
                   <span className="block">
                     {p.config.mode === "steady"
                       ? "Konstant · Gas " + p.config.curve
@@ -261,29 +263,34 @@ export function DriverSettings({ standalone = false }) {
               ))}
           </div>
         )}
-        <div className="rounded-lg bg-muted p-3 space-y-1">
+        <details>
+          <summary className="cursor-pointer font-semibold">
+            Fahrweise, K1 und Weichen erklärt
+          </summary>
+          <div className="rounded-lg bg-muted p-3 space-y-1">
+            <p>
+              <b>Ziel → Zwischenzeit</b> · Infield mit K1, kurzer Schub vor der
+              Messung
+            </p>
+            <p>
+              <b>Zwischenzeit → Ziel</b> · Kurvenfolge, Schub an der
+              Doppelweiche, frühe Gasrücknahme vor K1 und Box
+            </p>
+            <p>
+              Nach zwei Messungen je Abschnitt wird die Position zeitlich
+              geschätzt. Je kleiner der Prozentwert, desto früher sinkt das Gas
+              im zweiten Abschnitt. Nach der Lernphase wählen virtuelle Fahrer
+              in jeder regulären Runde mit 60 % Wahrscheinlichkeit die erste
+              Doppelweiche ohne zusätzliche Gasrücknahme. Bei Tankbedarf fordert
+              die Tankautomatik alle Weichen an.
+            </p>
+          </div>
           <p>
-            <b>Ziel → Zwischenzeit</b> · Infield mit K1, kurzer Schub vor der
-            Messung
+            Adaptiv vergleicht die letzten drei gültigen Runden. Das Gas auf den
+            Geraden ändert sich um höchstens eine Stufe pro Runde. Die
+            Prozentwerte beziehen sich auf die Rundenzeit.
           </p>
-          <p>
-            <b>Zwischenzeit → Ziel</b> · Kurvenfolge, Schub an der Doppelweiche,
-            frühe Gasrücknahme vor K1 und Box
-          </p>
-          <p>
-            Nach zwei Messungen je Abschnitt wird die Position zeitlich
-            geschätzt. Je kleiner der Prozentwert, desto früher sinkt das Gas im
-            zweiten Abschnitt. Nach der Lernphase wählen virtuelle Fahrer in
-            jeder regulären Runde mit 60 % Wahrscheinlichkeit die erste
-            Doppelweiche ohne zusätzliche Gasrücknahme. Bei Tankbedarf fordert
-            die Tankautomatik alle Weichen an.
-          </p>
-        </div>
-        <p>
-          Adaptiv vergleicht die letzten drei gültigen Runden. Das Gas auf den
-          Geraden ändert sich um höchstens eine Stufe pro Runde. Die
-          Prozentwerte beziehen sich auf die Rundenzeit.
-        </p>
+        </details>
         <div className="flex flex-wrap gap-2 items-end">
           <label className="grid gap-1">
             Neuer virtueller Fahrer
@@ -361,7 +368,12 @@ export function DriverSettings({ standalone = false }) {
                 ))}
               </select>
             </label>
-            <CarGallery key={selected} cars={cars} value={carId} choose={chooseCar} />
+            <CarGallery
+              key={selected}
+              cars={cars}
+              value={carId}
+              choose={chooseCar}
+            />
             {carId !== (current.preferredCarId || "") ? (
               <button
                 type="button"
@@ -591,17 +603,25 @@ export function DriverSettings({ standalone = false }) {
               </fieldset>
             );
           })}
-        <button
-          type="button"
-          className={button}
-          disabled={busy || !draft || (renameAllowed && !rename.trim())}
-          onClick={() => load(true)}
-        >
-          Fahrprofil speichern
-        </button>
-        <span role="status" className="ml-3">
-          {message}
-        </span>
+        <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t bg-card py-3">
+          <button
+            type="button"
+            className="rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-50"
+            disabled={busy || !draft || (renameAllowed && !rename.trim())}
+            onClick={() => load(true)}
+          >
+            Fahrprofil speichern
+          </button>
+          <span role="status" className="ml-3">
+            {current &&
+            (carId !== (current.preferredCarId || "") ||
+              rename !== (current.name || "") ||
+              JSON.stringify(draft) !== JSON.stringify(current.config)) &&
+            !message
+              ? "Änderungen noch nicht gespeichert"
+              : message}
+          </span>
+        </div>
       </div>
       <DriverDiagnosis />
     </details>
@@ -737,7 +757,7 @@ export function DriverBar({ session }) {
         !data.releasing &&
         (data.active || data.resumePending ? (
           <details className="ml-auto">
-            <summary className="cursor-pointer">Details</summary>
+            <summary className="cursor-pointer">Gas und Tankstrategie</summary>
             {bots.map((c) => (
               <p key={c.id}>
                 R{c.id + 1} · {c.name} · Gas {c.gas ?? 0} · {c.zone}

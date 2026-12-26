@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { loadScreens } from '@addon/source/packages/frontend/src/lib/raceScreenStorage.js'
 export default function RaceScreenSettingsCard() {
   const { t } = useTranslation('raceScreens')
-  const [enabled, setEnabled] = useState(false)
+  const [enabled, setEnabled] = useState(null)
   useEffect(() => {
     let active = true
     const load = () =>
@@ -14,7 +14,7 @@ export default function RaceScreenSettingsCard() {
         .then((value) => {
           if (active) setEnabled(value.enabled)
         })
-        .catch(() => {})
+        .catch(() => { if (active) setEnabled(undefined) })
     load()
     window.addEventListener('race:screen-settings', load)
     return () => {
@@ -25,7 +25,7 @@ export default function RaceScreenSettingsCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('title')}</CardTitle>
+        <CardTitle>{t('title')} <span className="text-sm font-medium text-muted-foreground">{enabled == null ? (enabled === null ? "Lädt …" : "Status fehlt") : enabled ? "Live-Anzeige verfügbar" : "Live-Anzeige aus"}</span></CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         <p>{t('settingsHelp')}</p>

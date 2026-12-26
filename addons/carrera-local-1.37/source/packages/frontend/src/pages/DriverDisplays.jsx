@@ -68,11 +68,11 @@ export default function DriverDisplays() {
   const driver = drivers.find((d) => d.id === id),
     state = status.find((d) => d.id === id);
   const link = data?.links.find((l) => l.ip === ip) || data?.links[0];
-  async function run(action) {
+  async function run(action, target = id) {
     setBusy(true);
     setMessage("");
     try {
-      const result = await request("/" + encodeURIComponent(id), {
+      const result = await request("/" + encodeURIComponent(target), {
         action,
         token: data?.token,
         settings: data?.settings,
@@ -101,6 +101,55 @@ export default function DriverDisplays() {
         scannen. Das Display folgt dem Fahrer auch bei einem Reglerwechsel
         zwischen Sitzungen.
       </p>
+      {drivers.length > 0 && (
+        <div
+          className="flex flex-wrap gap-2"
+          role="group"
+          aria-label="Schnellwahl Fahrer"
+        >
+          {drivers.map((d) => {
+            const current = status.find((v) => v.id === d.id);
+            return (
+              <button
+                key={d.id}
+                type="button"
+                disabled={busy}
+                aria-pressed={id === d.id}
+                className="rounded-lg border px-3 py-2 text-left hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary/5"
+                onClick={() => {
+                  if (id === d.id && data) return;
+                  if (
+                    message.includes("noch nicht gespeichert") &&
+                    !window.confirm("Änderungen an der Anzeige verwerfen?")
+                  )
+                    return;
+                  setId(d.id);
+                  setData(null);
+                  run("open", d.id);
+                }}
+              >
+                <strong>{d.name}</strong>
+                <span
+                  className={
+                    "block text-xs " +
+                    (current?.online && !offline
+                      ? "text-emerald-700 dark:text-emerald-300"
+                      : "text-muted-foreground")
+                  }
+                >
+                  {offline
+                    ? "Status fehlt"
+                    : current?.online
+                      ? "Online"
+                      : current
+                        ? "QR-Code bereit"
+                        : "QR-Code öffnen"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div className="grid gap-4 md:grid-cols-2">
         <section className="space-y-4 rounded-xl border bg-card p-5">
           <label className="grid gap-2 font-semibold">
@@ -110,6 +159,11 @@ export default function DriverDisplays() {
               disabled={busy || !drivers.length}
               value={id}
               onChange={(e) => {
+                if (
+                  message.includes("noch nicht gespeichert") &&
+                  !window.confirm("Änderungen an der Anzeige verwerfen?")
+                )
+                  return;
                 setId(e.target.value);
                 setData(null);
                 setMessage("");
@@ -238,7 +292,8 @@ export default function DriverDisplays() {
           )}
           <p className="text-sm">
             Nur im vertrauten Netz teilen. Wer den Code scannt, kann
-            Boxenarbeiten wählen, Chaos für die ganze Bahn auslösen und alle virtuellen Fahrer anhalten.
+            Boxenarbeiten wählen, Chaos für die ganze Bahn auslösen und alle
+            virtuellen Fahrer anhalten.
           </p>
         </section>
       </div>
