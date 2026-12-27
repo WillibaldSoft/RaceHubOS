@@ -6,13 +6,36 @@
     spoken = 0;
   const synth = window.speechSynthesis;
   const groups = ["times", "fuelCalls", "raceCalls"];
-  const say = (text, urgent = false) => {
-    if (!on || !text || document.hidden) return;
-    const voice = synth
-      .getVoices()
-      .find((v) => v.localService && v.lang.toLowerCase().startsWith("de"));
+  function guide(open) {
+    $("voiceGuide").hidden = !open;
+    $("voiceHelp").setAttribute("aria-expanded", String(open));
+    $("voiceHelp").textContent = open ? "Hilfe schließen" : "Offline-Stimme installieren";
+  }
+  function detect() {
+    const supported = synth && window.SpeechSynthesisUtterance;
+    const german = supported
+      ? synth.getVoices().filter(v => /^de([-_]|$)/i.test(v.lang)) : [];
+    const voice = german.find(v => v.localService) || german[0];
+    const info = voice
+      ? (voice.localService ? "Lokale Stimme · " : "Online-Stimme · ") +
+        (voice.name || voice.lang) +
+        (voice.localService ? "" : " · Ansagetexte können an den Sprachdienst übertragen werden.")
+      : supported ? "Noch keine deutsche Stimme erkannt"
+      : "Sprachausgabe in diesem Browser nicht verfügbar";
+    if ($("voiceInfo").textContent !== info) $("voiceInfo").textContent = info;
+    return voice;
+  }
+  $("voiceHelp").onclick = () => guide($("voiceGuide").hidden);
+  $("voiceTest").onclick = () => say("Stimmtest. Der Boxenfunk ist bereit.", true, true);
+  synth?.addEventListener?.("voiceschanged", detect);
+  window.addEventListener("pageshow", detect);
+  detect();
+  const say = (text, urgent = false, test = false) => {
+    if ((!on && !test) || !text || document.hidden) return;
+    const voice = detect();
     if (!voice) {
-      $("radioState").textContent = "Lokale deutsche Stimme fehlt";
+      stop();
+      guide(true);
       return;
     }
     if (!urgent && (synth.speaking || Date.now() - spoken < 2200)) return;
@@ -21,9 +44,10 @@
     call.voice = voice;
     call.lang = voice.lang;
     call.rate = 1.07;
+    call.onstart = () => { $("radioState").textContent = ""; };
     call.onerror = (e) => {
-      if (on && !["canceled", "interrupted"].includes(e.error))
-        $("radioState").textContent = "Sprachausgabe prüfen";
+      if ((on || test) && !["canceled", "interrupted"].includes(e.error))
+        $("radioState").textContent = voice.localService ? "Sprachausgabe prüfen" : "Internet prüfen oder Offline-Stimme installieren";
     };
     spoken = Date.now();
     synth.speak(call);
@@ -37,8 +61,8 @@
   }
   $("talk").onclick = () => {
     if (on) return stop();
-    if (!synth || !window.SpeechSynthesisUtterance) {
-      $("radioState").textContent = "Browser unterstützt keine Sprache";
+    if (!detect()) {
+      guide(true);
       return;
     }
     on = true;
@@ -47,9 +71,10 @@
     $("radioState").textContent = "";
     say("Boxenfunk bereit", true);
   };
-  synth?.getVoices();
+
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && on) synth.cancel();
+    if (!document.hidden) detect();
   });
   window.radioReset = () => {
     last = null;

@@ -127,8 +127,7 @@ function Options({ value, change }) {
             </>
           )}
           <p>
-            Boxenfunk am Handy einschalten. Eine lokale deutsche Browserstimme
-            ist erforderlich. Der Wetterausblick nennt den frühesten möglichen
+            Boxenfunk am Handy einschalten. Das Handy bevorzugt eine lokale deutsche Stimme und nutzt sonst eine verfügbare deutsche Online-Stimme. Der Wetterausblick nennt den frühesten möglichen
             Wechsel.
           </p>
         </section>

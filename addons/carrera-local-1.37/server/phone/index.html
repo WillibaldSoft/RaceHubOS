@@ -59,7 +59,21 @@
           <div>Bestzeit<b id="best"></b></div>
         </div>
         <p id="virtual" hidden></p>
-        <details id="radio" hidden><summary>Boxenfunk</summary><button id="talk" aria-pressed="false">Boxenfunk einschalten</button><small id="radioState" role="status"></small><label><input id="times" type="checkbox" checked /> Rundenzeiten</label><label><input id="fuelCalls" type="checkbox" checked /> Tank</label><label><input id="raceCalls" type="checkbox" checked /> Rennmeldungen</label></details>
+        <details id="radio" hidden><summary>Boxenfunk</summary>
+          <div id="voiceInfo" role="status"></div>
+          <button id="talk" aria-pressed="false">Boxenfunk einschalten</button><small id="radioState" role="status"></small>
+          <button id="voiceTest">Stimme testen</button>
+          <button id="voiceHelp" aria-expanded="false" aria-controls="voiceGuide">Offline-Stimme installieren</button>
+          <div id="voiceGuide" hidden>
+            <p>Schon eine deutsche Stimme gefunden? Dann genügt der Test. Sonst in den Einstellungen nach „Sprachausgabe“ oder „Stimmen“ suchen.</p>
+            <a href="https://support.google.com/accessibility/android/answer/6006983?hl=de" target="_blank" rel="noreferrer">Android · Anleitung von Google ↗</a>
+            Bedienungshilfen → Sprachausgabe → Zahnrad → Sprachdaten installieren → Deutsch.
+            <a href="https://support.apple.com/de-de/111798" target="_blank" rel="noreferrer">iPhone · Anleitung von Apple ↗</a>
+            Bedienungshilfen → VoiceOver → Sprachausgabe → Stimme → Deutsch. VoiceOver muss nicht aktiviert werden.
+            <p>Eine Standardstimme reicht. Die Größe hängt vom Gerät ab. Hochwertige iPhone-Stimmen können 100 MB oder mehr benötigen. Am besten im WLAN laden.</p>
+            Zurück im Browser erneut testen. Falls nötig, Seite neu laden und Medienlautstärke prüfen.
+          </div>
+          <label><input id="times" type="checkbox" checked /> Rundenzeiten</label><label><input id="fuelCalls" type="checkbox" checked /> Tank</label><label><input id="raceCalls" type="checkbox" checked /> Rennmeldungen</label></details>
         <details id="more"><summary>Zeiten und Abstände</summary>
         <div class="grid">
           <div>Zwischenzeit<b id="s1"></b></div>

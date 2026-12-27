@@ -258,7 +258,7 @@ async function api(q) {
   one.strategy={radio:true,flag:"green",economy:{range:3,due:2,target:15,stops:1}};
   await handset.addInitScript(()=>{
     window.calls=[];
-    Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{getVoices:()=>[{localService:true,lang:"de-DE"}],cancel(){},speak(a){window.calls.push(a.text)}}});
+    Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{getVoices:()=>[{localService:true,lang:"de-DE"}],cancel(){},speak(a){window.localVoice=a.voice.localService;window.calls.push(a.text)}}});
     Object.defineProperty(window,"SpeechSynthesisUtterance",{configurable:true,value:class {constructor(text){this.text=text}}});
   });
   let chaosCalls=0;
@@ -301,8 +301,25 @@ async function api(q) {
   await handset.screenshot({path:path.join(out,"phone.png")});
   assert.match(await handset.locator('#strategy').textContent(),/Box in 2/);
   await handset.locator('#radio summary').tap();
+  const voices=await handset.evaluate(()=>window.speechSynthesis.getVoices());
+  await handset.evaluate(()=>window.speechSynthesis.getVoices=()=>[{lang:"de-DE",localService:false}]);
   await handset.locator('#talk').tap();
-  assert.deepEqual(await handset.evaluate(()=>window.calls),["Boxenfunk bereit"]);
+  assert.equal(await handset.evaluate(()=>window.localVoice),false);
+  assert.equal(await handset.locator('#talk').getAttribute('aria-pressed'),'true');
+  assert(await handset.locator('#voiceGuide').isHidden());
+  await handset.locator('#talk').tap();
+  await handset.evaluate(()=>{window.calls=[];window.speechSynthesis.getVoices=()=>[{lang:"en-US",localService:true}]});
+  await handset.locator('#talk').tap();
+  assert(await handset.locator('#voiceGuide').isVisible());
+  assert.equal(await handset.locator('#voiceGuide a').count(),2);
+  assert.equal(await handset.locator('#talk').getAttribute('aria-pressed'),'false');
+  await handset.locator('#voiceHelp').tap();
+  await handset.evaluate(v=>{window.speechSynthesis.getVoices=()=>[{lang:"de-DE",localService:false},...v]},voices);
+  await handset.locator('#voiceTest').tap();
+  assert.equal(await handset.evaluate(()=>window.localVoice),true);
+  assert.equal(await handset.locator('#talk').getAttribute('aria-pressed'),'false');
+  await handset.locator('#talk').tap();
+  assert.deepEqual(await handset.evaluate(()=>window.calls),["Stimmtest. Der Boxenfunk ist bereit.","Boxenfunk bereit"]);
   await handset.locator('#radio summary').tap();
   await handset.getByRole("button",{name:/Regenreifen/}).tap();
   await handset.getByText(/Box anfahren/).waitFor({timeout:4000});

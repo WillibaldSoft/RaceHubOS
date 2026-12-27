@@ -294,3 +294,8 @@ footer { display: block; }
 #radio input{width:18px;height:18px}
 #talk{margin:6px 0;background:#355977;min-height:44px}
 #talk[aria-pressed=true]{background:#12624d}
+
+#voiceInfo, #voiceGuide {color: #e2edf6; line-height:1.45; margin:6px 0; overflow-wrap:anywhere}
+#voiceGuide a {display:flex; align-items:center; min-height:44px; color:var(--accent); text-decoration:underline}
+#radio button {min-height:44px; margin:3px 0; font-size:.88rem}
+#radioState {display:block}
