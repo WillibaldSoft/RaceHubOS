@@ -100,7 +100,7 @@ export default function PhoneLinks({ session }) {
             <p className="text-sm">
               Mit dem Handy im selben lokalen Netz scannen. Der Link zeigt nur
               diesen Fahrer und erlaubt Chaos für die ganze Bahn sowie den Stopp der virtuellen Fahrer. Nur in
-              einem vertrauenswürdigen Netz teilen.
+              einem vertrauenswürdigen Netz teilen. Die Zuordnung bleibt bis zum Trennen unter Fahrerdisplays oder zum Neustart von RaceHubOS bestehen.
             </p>
             <button
               type="button"

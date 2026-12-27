@@ -276,15 +276,26 @@ async function api(q) {
     one.event.task="wet";one.event.remaining=6;
     await route.fulfill({json:one});
   });
+  let preparing=true;
   const handRequest=async route=>{
     assert.equal(route.request().headers()["x-fahrer"],"one");
     if(route.request().method()==="POST"){stops++;one.stop="paused";}
-    await route.fulfill({json:one});
+    await route.fulfill({json:preparing?{waiting:true,name:one.name,strategy:{radio:true}}:one});
   };
   await handset.route("**/api/fahrer/live",handRequest);
   await handset.route("**/api/fahrer/stop",handRequest);
   await handset.goto(process.env.GUARD_BASE_URL+"/api/fahrer/#one");
+  await handset.locator("#waiting").waitFor();
+  await handset.locator("#talk").tap();
+  await handset.locator("#fuelCalls").uncheck();
+  preparing=false;
   await handset.getByText("Anna Test",{exact:true}).waitFor({timeout:5000});
+  assert.equal(await handset.locator("#talk").getAttribute("aria-pressed"),"true");
+  assert.equal(await handset.locator("#fuelCalls").isChecked(),false);
+  await handset.locator("#radio summary").tap();
+  await handset.locator("#talk").tap();
+  await handset.locator("#radio summary").tap();
+  await handset.evaluate(()=>window.calls=[]);
   assert.equal(await handset.locator("#best").textContent(),"8,634 s");
   assert.equal(await handset.locator("#penalty").textContent(),"Noch 2 Rd.");
   assert(await handset.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -541,6 +552,14 @@ async function api(q) {
   const second=await browser.newPage({viewport:{width:360,height:740}});
   await second.goto(process.env.GUARD_BASE_URL+"/api/fahrer/#"+displayInfo.token);
   await second.locator("#waiting").waitFor();
+  await second.locator("#voiceTest").waitFor();
+  assert(await second.locator("#stop").isDisabled());
+  assert(await second.locator("#chaos").isDisabled());
+  assert(await second.getByLabel("Größere Schrift").isChecked());
+  await second.getByLabel("Größere Schrift").uncheck();
+  await second.getByText("Anzeige gespeichert",{exact:true}).waitFor();
+  await p.waitForFunction(()=>![...document.querySelectorAll("label")].find(n=>n.textContent.includes("Größere Schrift")).querySelector("input").checked);
+  await second.screenshot({path:path.join(out,"vorstart.png")});
   await p.getByText("● Verbunden",{exact:true}).waitFor();
   p.once("dialog",d=>d.accept());
   await p.getByRole("button",{name:"Verbindung trennen",exact:true}).click();

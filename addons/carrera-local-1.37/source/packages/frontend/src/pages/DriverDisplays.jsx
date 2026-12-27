@@ -67,6 +67,10 @@ export default function DriverDisplays() {
   }, []);
   const driver = drivers.find((d) => d.id === id),
     state = status.find((d) => d.id === id);
+  useEffect(() => {
+    if (state?.settings && !busy && !message.includes("noch nicht gespeichert"))
+      setData(old => old && ({...old, settings: state.settings}));
+  }, [state]);
   const link = data?.links.find((l) => l.ip === ip) || data?.links[0];
   async function run(action, target = id) {
     setBusy(true);
@@ -97,9 +101,9 @@ export default function DriverDisplays() {
     <div className="mx-auto max-w-4xl space-y-4 p-4">
       <h2 className="text-2xl font-bold">Handy per QR-Code verbinden</h2>
       <p>
-        Fahrer auswählen und den QR-Code mit der Handykamera im selben WLAN
-        scannen. Das Display folgt dem Fahrer auch bei einem Reglerwechsel
-        zwischen Sitzungen.
+        Vor dem Rennen oder freien Fahren den Fahrer wählen und den QR-Code im selben WLAN scannen.
+        Am Handy die Anzeige einstellen, Stimme testen und Boxenfunk einschalten.
+        Seite offen lassen. Die Live-Anzeige folgt dem Fahrer automatisch.
       </p>
       {drivers.length > 0 && (
         <div
@@ -142,7 +146,7 @@ export default function DriverDisplays() {
                     : current?.online
                       ? "Online"
                       : current
-                        ? "QR-Code bereit"
+                        ? "Zugeordnet · offline"
                         : "QR-Code öffnen"}
                 </span>
               </button>
@@ -187,7 +191,7 @@ export default function DriverDisplays() {
                   : state?.online
                     ? "● Verbunden"
                     : state || data
-                      ? "Warte auf Handy"
+                      ? "Zugeordnet · warte auf Handy"
                       : "Kein Display eingerichtet"}
                 {state?.controller != null
                   ? " · Regler " + (state.controller + 1)
@@ -299,8 +303,7 @@ export default function DriverDisplays() {
       </div>
       <p className="text-sm text-muted-foreground">
         Diese Zuordnung und Anzeige gelten bis zum Trennen oder Neustart des
-        RaceHubOS-Dienstes. Die Schnellcodes im Rennbildschirm gelten weiterhin
-        nur für eine Sitzung.
+        RaceHubOS-Dienstes. Auch die QR-Codes im Rennbildschirm behalten die Zuordnung bei. Bei einer WLAN-Pause verbindet sich das geöffnete Display automatisch wieder.
       </p>
     </div>
   );

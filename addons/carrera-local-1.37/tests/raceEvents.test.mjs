@@ -215,7 +215,7 @@ test("Handy-Link gilt für genau einen Fahrer und eine Sitzung, stoppt nur virtu
   const list = await (await fetch(root + "links?session=one")).json();
   const link = list.drivers[0].links[0];
   assert.match(link.qr, /^data:image\/svg/);
-  const headers = { "X-Fahrer": link.url.split("#")[1] };
+  const headers = { "X-Session":"one", "X-Fahrer": link.url.split("#")[1] };
   assert.equal((await fetch(root + "live")).status, 410);
   const d = await (await fetch(root + "live", { headers })).json();
   assert.equal(d.name, "Anna");
@@ -229,7 +229,10 @@ test("Handy-Link gilt für genau einen Fahrer und eine Sitzung, stoppt nur virtu
   assert.equal(stops, 1);
   assert.equal((await post("resume")).status, 404);
   s.activeSessionId = "two";
-  assert.equal((await post("stop")).status, 410);
+  assert.equal((await post("stop")).status, 409);
+  assert.equal((await (await fetch(root+"live",{headers})).json()).session,"two");
+  s.activeSessionId=null;
+  assert.equal((await (await fetch(root+"live",{headers})).json()).waiting,true);
   assert.equal(stops, 1);
 });
 test("Fahrerdisplay vor Start, Sitzungswechsel, Anzeige und Widerruf", async (t) => {
@@ -256,9 +259,14 @@ test("Fahrerdisplay vor Start, Sitzungswechsel, Anzeige und Widerruf", async (t)
   const headers = { "X-Fahrer": token };
   const live = () => fetch(root + "live", { headers });
   assert.deepEqual(await (await live()).json(), {
-    waiting: true,
+    waiting: true, driverId:"Anna", display: settings, strategy:{radio:true},
     name: "Anna",
   });
+  const setupPhone=(key,value)=>fetch(root+"setup",{method:"POST",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({key,value})});
+  assert.equal((await setupPhone("token",true)).status,400);
+  assert.equal((await setupPhone("large","true")).status,400);
+  assert.equal((await setupPhone("large",true)).status,200);
+  assert.equal((await (await live()).json()).display.large,true);
   assert.equal(
     (await fetch(root + "stop", { headers, method: "POST" })).status,
     409,
@@ -266,6 +274,9 @@ test("Fahrerdisplay vor Start, Sitzungswechsel, Anzeige und Widerruf", async (t)
   settings.history = false;
   assert.equal((await manage("save", { token, settings })).status, 200);
   s.activeSessionId = "one";
+  const qr=await (await fetch(root+"links?session=one")).json();
+  assert.equal(qr.drivers[0].links[0].url.split("#")[1],token);
+  assert.equal((await setupPhone("large",false)).status,409);
   assert.equal((await (await live()).json()).display.history, false);
   s.activeSessionId = "two";
   s.sessionDrivers[0].controller = 3;
@@ -296,7 +307,7 @@ test("Handy-Chaos stoppt einmal und ordnet erst mit CU-Bestätigung zu", async (
   t.after(() => server.close());
   const root = "http://127.0.0.1:" + server.address().port + "/api/fahrer/";
   const list = await (await fetch(root + "links?session=one")).json();
-  const headers = { "X-Fahrer": list.drivers[0].links[0].url.split("#")[1] };
+  const headers = { "X-Session":"one", "X-Fahrer": list.drivers[0].links[0].url.split("#")[1] };
   function light(start) {
     sync.cuStatus = { ...status, start };
     sync.lastStatusAt = Date.now();

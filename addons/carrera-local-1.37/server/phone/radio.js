@@ -84,7 +84,7 @@
     const a = d.strategy,
       f = a?.economy,
       e = d.event;
-    const id = d.name + "-" + d.controller;
+    const id = d.driverId || d.name;
     if (id !== key) {
       key = id;
       last = null;
@@ -103,6 +103,7 @@
     }
     $("radio").hidden = !a?.radio;
     if (!a?.radio && on) stop();
+    if (d.waiting) { last = null; return; }
     const lines = [];
     if (a?.flag && a.flag !== "green")
       lines.push(a.flag === "yellow" ? "Gelb" : "Safety-Car");

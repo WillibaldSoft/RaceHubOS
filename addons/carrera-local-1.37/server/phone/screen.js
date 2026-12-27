@@ -57,7 +57,7 @@ el("chaos").onclick = async () => {
   try {
     const response = await fetch("/api/fahrer/chaos", {
       method: "POST",
-      headers: { "X-Fahrer": token, "X-Chaos": key },
+      headers: { "X-Fahrer": token, "X-Session": session, "X-Chaos": key },
       signal: AbortSignal.timeout(1500),
     });
     if (response.status !== 202) throw Error();
@@ -68,10 +68,51 @@ el("chaos").onclick = async () => {
     if (!expired && !stopping) refresh();
   }
 };
+const preferences = [...document.querySelectorAll("[data-pref]")];
+let waiting, saving = false, session = "";
+for (const input of preferences) input.onchange = async () => {
+  if (!waiting || saving || expired) return;
+  saving = true;
+  preferences.forEach(n => n.disabled = true);
+  show("saved", "Speichere …");
+  try {
+    const response = await fetch("/api/fahrer/setup", {
+      method:"POST", headers:{"X-Fahrer":token,"Content-Type":"application/json"},
+      body:JSON.stringify({key:input.dataset.pref,value:input.checked}),
+      signal:AbortSignal.timeout(4000)
+    });
+    if (!response.ok) throw Error();
+    const settings = await response.json();
+    document.documentElement.style.fontSize = settings.large ? "19px" : "";
+    show("saved", "Anzeige gespeichert");
+  } catch {
+    input.checked = !input.checked;
+    show("saved", "Nicht gespeichert · Verbindung prüfen");
+  } finally {
+    saving = false;
+    preferences.forEach(n => n.disabled = false);
+    if (!expired && !stopping && !sendingChaos) refresh();
+  }
+};
 function render(d) {
+  session = d.session || "";
+  const prefs = d.display || {};
+  if (!saving) document.documentElement.style.fontSize = prefs.large ? "19px" : "";
+  if (waiting !== !!d.waiting) {
+    waiting = !!d.waiting;
+    el("setup").hidden = !waiting;
+    if (waiting) el("readyRadio").append(el("radio"));
+    else el("more").before(el("radio"));
+    el("radio").open = waiting;
+    show("saved", "");
+    if (!waiting) window.scrollTo(0,0);
+  }
   el("waiting").hidden = !d.waiting;
   if (d.waiting) {
-    window.radioReset?.();
+    document.body.classList.remove("stale");
+    if (!saving) for (const n of preferences) n.checked = !!prefs[n.dataset.pref];
+    el("noRadio").hidden = !!d.strategy?.radio;
+    window.raceRadio?.(d);
     chaosControl(null);
     el("screen").hidden = true;
     el("stop").disabled = true;
@@ -81,8 +122,7 @@ function render(d) {
     show("notice", "Stopp erst bei Teilnahme verfügbar");
     return;
   }
-  const prefs = d.display || {};
-  document.documentElement.style.fontSize = prefs.large ? "19px" : "";
+
   for (const id of ["s1", "s2", "gap", "interval"])
     el(id).parentElement.hidden =
       prefs[id.startsWith("s") ? "sectors" : "gaps"] === false;
@@ -200,7 +240,7 @@ async function refresh(stop = false) {
   try {
     const r = await fetch("/api/fahrer/" + (stop ? "stop" : "live"), {
       method: stop ? "POST" : "GET",
-      headers: { "X-Fahrer": token },
+      headers: { "X-Fahrer": token, "X-Session": session },
       cache: "no-store",
       signal: control.signal,
     });
@@ -209,10 +249,11 @@ async function refresh(stop = false) {
       expired = true;
       window.radioReset?.();
       chaosControl(null);
+      el("setup").hidden = true;
       el("waiting").hidden = true;
       el("screen").hidden = true;
       el("stop").disabled = true;
-      show("live", "Sitzung beendet oder Link abgelaufen");
+      show("live", "Zuordnung aufgehoben oder Link abgelaufen");
       show("notice", "Neuen QR-Code am Rennrechner öffnen");
       return;
     }
@@ -300,7 +341,7 @@ function service(e) {
         try {
           const res = await fetch("/api/fahrer/service/" + o.key, {
             method: "POST",
-            headers: { "X-Fahrer": token },
+            headers: { "X-Fahrer": token, "X-Session": session },
             signal: AbortSignal.timeout(3500),
           });
           if (!res.ok) throw Error();
