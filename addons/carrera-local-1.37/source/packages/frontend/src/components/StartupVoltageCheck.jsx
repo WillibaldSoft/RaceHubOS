@@ -2,31 +2,45 @@ import { useEffect, useState } from "react";
 import { Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDevice } from "@/context/DeviceContext";
-import { systems, selectScale, useDigitalScale } from "../lib/digitalScale";
+import {
+  systems,
+  selectScale,
+  useDigitalScale,
+  useApprovedScale,
+  VoltageSession,
+} from "../lib/digitalScale";
 import { useVoltageCheck } from "./DigitalScale";
 
 // Keep the device connection alive while the controls and draft editor wait.
-// Approval lives only in this page, and expires when the server restarts.
 export default function StartupVoltageCheck({ children }) {
   const { serverId } = useDevice();
   const selected = useDigitalScale();
-  const [approved, setApproved] = useState(false);
   const [lastServer, setLastServer] = useState(null);
-  const restarted = !!serverId && !!lastServer && serverId !== lastServer;
+  const session = serverId || lastServer;
+  const approved = useApprovedScale(session);
   useEffect(() => {
-    if (restarted) setApproved(false);
     if (serverId) setLastServer(serverId);
-  }, [serverId, restarted]);
+  }, [serverId]);
 
-  if (approved && !restarted) return children;
+  // A reload starts with an empty device snapshot. Do not flash a dialog
+  // or unmount active controls during a temporary CU disconnect.
+  if (!session)
+    return (
+      <main className="grid min-h-dvh place-items-center" role="status">
+        RaceHubOS …
+      </main>
+    );
+  if (approved && (!selected || selected === approved))
+    return (
+      <VoltageSession.Provider value={session}>
+        {children}
+      </VoltageSession.Provider>
+    );
   return (
     <VoltageSelection
-      key={selected}
+      key={session + selected}
       selected={selected}
-      onConfirm={(scale) => {
-        if (scale !== selected) selectScale(scale);
-        setApproved(true);
-      }}
+      onConfirm={(scale) => selectScale(scale, session)}
     />
   );
 }

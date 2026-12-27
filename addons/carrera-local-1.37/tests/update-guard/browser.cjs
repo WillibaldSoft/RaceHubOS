@@ -58,6 +58,10 @@ async function api(q) {
   await p.addInitScript(() => localStorage.setItem("racehubos-lang", "de"));
   const storedScale = () => p.evaluate(() => localStorage.getItem("racehubos-digital-scale"));
   const startup = p.getByTestId("startup-voltage");
+  const expectApproved = async () => {
+    await p.getByTestId("page-content").waitFor({state:"attached"});
+    assert.equal(await startup.count(),0);
+  };
   const confirmStartup = async (target) => {
     await startup.waitFor();
     assert.equal(await p.getByTestId("page-content").count(), 0);
@@ -113,14 +117,15 @@ async function api(q) {
   assert.equal(await p.locator("tbody tr").count(), 1);
   assert.equal(await p.getByTestId("filter-scale").count(), 0);
   await p.reload();
-  await startup.waitFor();
-  await p.keyboard.press("Escape");
-  await p.keyboard.press("Enter");
-  await p.mouse.click(10,10);
-  assert(await startup.isVisible());
+  await expectApproved();
   assert.equal(await storedScale(), "1:24");
-  await p.screenshot({path:out + "/startup-voltage.png"});
-  await confirmStartup(124);
+  await p.getByTestId("digital-all").click();
+  await p.reload();
+  await expectApproved();
+  assert.equal(await storedScale(), null);
+  await scale124.click();
+  assert.equal(await storedScale(), "1:24");
+  assert.equal(await voltageDialog.count(), 0);
   await p.locator("tbody").getByText("Test 124", {exact:true}).waitFor();
   assert.equal(await scale124.getAttribute("aria-pressed"), "true");
   await scale124.click();
@@ -618,7 +623,7 @@ async function api(q) {
   const enabled = await fetch(process.env.GUARD_BASE_URL+'/api/addons/track-planner',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:true})});
   assert(enabled.ok);
   await p.goto(process.env.GUARD_BASE_URL+'/tracks/test-track');
-  await confirmStartup();
+  await expectApproved();
   await p.getByTestId('track-profile-actions').getByRole('button').first().click();
   await p.getByTestId('enable-track-editor').click();
   await p.getByTestId('planner-addon-frame').waitFor();
@@ -629,7 +634,7 @@ async function api(q) {
   assert.equal(await p.getByTestId('planner-addon-host').getByRole('alert').count(),0);
   ok('planner-bridge');
   await p.goto(process.env.GUARD_BASE_URL+'/settings');
-  await confirmStartup();
+  await expectApproved();
   await p.getByTestId('settings-voice').waitFor();
   await p.getByTestId('offline-voices').waitFor();
   assert(await p.locator('summary').getByText('Renngeräusche',{exact:true}).isVisible());
@@ -646,7 +651,7 @@ async function api(q) {
   await p.screenshot({path:path.join(out,"settings-preview.png")});
   await p.goto(process.env.GUARD_BASE_URL+"/settings#chaos");
   await p.reload();
-  await confirmStartup();
+  await expectApproved();
   await p.locator("details#chaos[open]").waitFor();
   await p.locator("#chaos > summary").click();
   await p.route("**/api/rennzentrale/live",async route=>{
@@ -656,7 +661,7 @@ async function api(q) {
     await route.fulfill({json});
   });
   await p.goto(process.env.GUARD_BASE_URL+"/rennzentrale");
-  await confirmStartup();
+  await expectApproved();
   await p.getByText(/2 fehlgeschlagene Abfragen/).waitFor({timeout:6000});
   await p.getByText("CU-Diagnose und Fehlerverlauf",{exact:true}).click();
   await p.getByText(/CU-Zeitüberschreitung · 250 ms/).waitFor();
@@ -671,7 +676,7 @@ async function api(q) {
   assert.equal((await (await fetch(process.env.GUARD_BASE_URL+"/api/rennzentrale")).json()).options.duelPractice,true);
   await p.screenshot({path:path.join(out,"strategie.png")});
   await p.goto(process.env.GUARD_BASE_URL+"/settings");
-  await confirmStartup();
+  await expectApproved();
   ok('local-settings');
   assert.equal(await p.getByText(/Ghostcar-Diagnose/).count(),0);
   const controlSummary=p.locator("summary").filter({hasText:"Virtueller Handregler"});
@@ -785,7 +790,7 @@ async function api(q) {
   await p.getByRole("button",{name:"Fahrprofil speichern",exact:true}).click();
   await p.getByText("Fahrprofil gespeichert",{exact:true}).waitFor();
   await p.reload();
-  await confirmStartup();
+  await expectApproved();
   await p.getByRole("button",{name:/Dom Test/}).waitFor();
   assert.equal(await p.getByLabel("Fahrerprofil",{exact:true}).inputValue(),pilotId);
   assert.equal(await occupancy.isChecked(), false);
@@ -802,7 +807,7 @@ async function api(q) {
   await p.getByRole("button",{name:"Zuordnung und Profil speichern"}).click();
   await p.getByLabel("Regler zum Anlernen").waitFor();
   await p.reload();
-  await confirmStartup();
+  await expectApproved();
   await p.getByLabel("Regler zum Anlernen").selectOption("4");
   assert.equal(await auto.inputValue(),carChoice);
   const pairButton=p.getByRole("button",{name:/Auto anlernen/});
@@ -816,7 +821,7 @@ async function api(q) {
   assert.equal(missing.status,400);
   ok("virtual-driver-car");
   await p.goto(process.env.GUARD_BASE_URL+'/settings');
-  await confirmStartup();
+  await expectApproved();
   await p.locator("summary").filter({hasText:"Automatische Chaos"}).click();
   const modeSelect=p.getByLabel("Freigabe der Originalgeschwindigkeit");
   await modeSelect.selectOption("pit");
@@ -847,7 +852,7 @@ async function api(q) {
     lastStatusAt:Date.now(),serverTime:Date.now(),serverId,lastStatus:{start:1,mode:5,pit:[],fuel:[]},chaosChoice:choice}}));
   await p.route("**/api/chaos-penalty/assign",r=>r.fulfill({json:{success:true}}));
   await p.reload();
-  await confirmStartup();
+  await expectApproved();
   await p.getByText("Auslöser",{exact:true}).waitFor();
   await p.getByRole("button",{name:/Pilot [1-6]/}).nth(5).waitFor();
   assert.equal(await p.getByRole("button",{name:/Pilot [1-6]/}).count(),6);
@@ -858,7 +863,7 @@ async function api(q) {
   assert.equal(await p.getByRole("button",{name:"Zusatzstrafe AN"}).count(),0);
   choice.showExtraButton=true;
   await p.reload();
-  await confirmStartup();
+  await expectApproved();
   const toggle=p.waitForRequest(r=>r.url().endsWith("/api/chaos-penalty/extra"));
   await p.getByRole("button",{name:"Zusatzstrafe AN"}).click();
   assert.deepEqual((await toggle).postDataJSON(),{token:"test-stop",enabled:false});
@@ -881,7 +886,8 @@ async function api(q) {
   const slot = {controller:0,gridPos:4,driverId:pilotId};
   await presetApi(draftPath+"/drivers","PUT",{drivers:[{...slot,carId:"regression-0"}]});
   await p.goto(process.env.GUARD_BASE_URL+"/race");
-  await confirmStartup();
+  await expectApproved();
+  await scale132.click();
   const presetPanel = p.getByTestId("session-section");
   await presetPanel.getByText("Test 000",{exact:false}).first().waitFor();
   const checkSlot = async (system,carId) => {
@@ -900,12 +906,8 @@ async function api(q) {
   await checkSlot("132","regression-0");
   await p.reload();
   assert.equal(await storedScale(), "1:32");
-  await startup.waitFor();
-  await p.getByTestId("startup-124").click();
-  assert.equal(await storedScale(), "1:32");
+  await expectApproved();
   assert.equal((await presetApi(draftPath)).drivers[0].carId, "regression-0");
-  await p.getByTestId("startup-132").click();
-  await confirmStartup(132);
   await checkSlot("132","regression-0");
   await switchScale(124, "escape");
   await checkSlot("132","regression-0");
@@ -929,6 +931,14 @@ async function api(q) {
   await startup.waitFor();
   assert.equal(await presetPanel.count(),0);
   assert.equal(await storedScale(),"1:24");
+  await p.keyboard.press("Escape");
+  await p.keyboard.press("Enter");
+  await p.mouse.click(10,10);
+  assert(await startup.isVisible());
+  await p.screenshot({path:out + "/startup-voltage.png"});
+  await p.getByTestId("startup-132").click();
+  assert.equal(await storedScale(), "1:24");
+  await p.getByTestId("startup-124").click();
   await confirmStartup(132);
   await checkSlot("132","regression-0");
   ok("startup-voltage-confirmation");

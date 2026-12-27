@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,7 +11,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useTranslation } from "react-i18next";
-import { systems, selectScale, useDigitalScale } from "../lib/digitalScale";
+import {
+  systems,
+  selectScale,
+  useDigitalScale,
+  useApprovedScale,
+  VoltageSession,
+} from "../lib/digitalScale";
 
 const labels = {
   de: [
@@ -80,6 +86,8 @@ export default function DigitalScale() {
   const { t } = useTranslation("common");
   const { check, voltageLabel } = useVoltageCheck();
   const selected = useDigitalScale();
+  const session = useContext(VoltageSession);
+  const approved = useApprovedScale(session);
   const [pending, setPending] = useState(null);
   // A change in another tab also invalidates an open confirmation.
   useEffect(() => setPending(null), [selected]);
@@ -104,9 +112,15 @@ export default function DigitalScale() {
             <Dialog
               key={scale}
               open={pending === scale && selected !== scale}
-              onOpenChange={(open) =>
-                setPending(open && selected !== scale ? scale : null)
-              }
+              onOpenChange={(open) => {
+                if (open && scale === approved && selected !== scale)
+                  selectScale(scale);
+                setPending(
+                  open && selected !== scale && scale !== approved
+                    ? scale
+                    : null,
+                );
+              }}
             >
               <DialogTrigger asChild>
                 <button
@@ -150,7 +164,10 @@ export default function DigitalScale() {
                     </Button>
                   </DialogClose>
                   <DialogClose asChild>
-                    <Button type="button" onClick={() => selectScale(scale)}>
+                    <Button
+                      type="button"
+                      onClick={() => selectScale(scale, session)}
+                    >
                       {check.confirm(voltage)}
                     </Button>
                   </DialogClose>
