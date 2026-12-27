@@ -243,8 +243,8 @@ export function DriverSettings({ standalone = false }) {
                   <span className="block">
                     {p.config.mode === "steady"
                       ? "Konstant · Gas " + p.config.curve
-                      : p.config.racePace
-                        ? "Rennen · bis 15/11/8"
+                      : p.config.racePace || p.config.practicePace
+                        ? [p.config.racePace && "Rennen", p.config.practicePace && "Freies Fahren", "bis 15/11/8"].filter(Boolean).join(" · ")
                         : (p.config.mode === "adaptive"
                             ? "Adaptiv"
                             : "Fröhlichring") +
@@ -445,7 +445,7 @@ export function DriverSettings({ standalone = false }) {
           [draft].map((v) => {
             function change(k, x) {
               const a = { ...v, [k]: x };
-              if (a.mode !== "track") a.racePace = false;
+              if (a.mode !== "track") a.racePace = a.practicePace = false;
               else if (k === "mode") a.racePace = true;
               a.k1 = Math.min(a.k1, a.curve);
               a.straight = Math.max(
@@ -504,11 +504,18 @@ export function DriverSettings({ standalone = false }) {
                   <label className="flex items-center gap-2 pb-2">
                     <input
                       type="checkbox"
-                      aria-label="Renntempo nach Platzierung"
+                      aria-label="Dynamisch im Rennen"
                       checked={!!v.racePace}
                       onChange={(e) => change("racePace", e.target.checked)}
                     />
-                    Renntempo nach Platzierung
+                    Dynamisch im Rennen
+                  </label>
+                )}
+                {v.mode === "track" && (
+                  <label className="flex items-center gap-2 pb-2">
+                    <input type="checkbox" checked={!!v.practicePace}
+                      onChange={(e) => change("practicePace", e.target.checked)} />
+                    Dynamisch im freien Fahren
                   </label>
                 )}
                 {v.mode !== "human" && (
@@ -561,13 +568,13 @@ export function DriverSettings({ standalone = false }) {
                     )}
                   </>
                 )}
-                {v.racePace && (
+                {(v.racePace || v.practicePace) && (
                   <p className="w-full text-xs">
-                    Im Rennen ersetzt die Regelung die Werte unten. Nach der
-                    Lernfahrt startet der Fahrer mit 12/9/8. Bei Führung sinkt
-                    das Tempo pro sauberer Runde bis 8/8/8, bei Rückstand steigt
-                    es bis 15/11/8. K1 bleibt bei 8 mit 65 % Rücknahme. Die
-                    folgenden Werte gelten für Training und Qualifying.
+                    Nach der Lernfahrt startet der Fahrer mit 14/10/8. Abstand und bis zu fünf
+                    saubere Vergleichsrunden bestimmen das Tempo von 11/8/8 bis 15/11/8.
+                    Bei Angriff wechselt er häufiger die Spur, bei Verteidigung seltener.
+                    Im Rennen zieht er drei Runden vor Schluss an. K1 bleibt bei 8 mit 65 % Rücknahme.
+                    Die Gaswerte unten gelten für alle übrigen Fahrmodi.
                   </p>
                 )}
                 {v.mode !== "human" &&
@@ -767,7 +774,9 @@ export function DriverBar({ session }) {
             {bots.map((c) => (
               <p key={c.id}>
                 R{c.id + 1} · {c.name} · Gas {c.gas ?? 0} · {c.zone}
-                {c.racePace && " · " + c.racePace.state}
+                {c.cautious > 0 && " · Vorsicht für " + c.cautious + " Durchfahrt(en)"}
+                {c.racePace && " · " + c.racePace.state + " · " + c.racePace.straight + "/" + c.racePace.curve + "/8"}
+                {c.racePace && c.target && " · Vergleich " + (c.target / 1000).toFixed(2) + " s"}
                 {data.slots[c.id].autoFuel &&
                   data.ring &&
                   " · Bei Bedarf tanken · Boxenprüfung " +

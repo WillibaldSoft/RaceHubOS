@@ -721,7 +721,8 @@ async function api(q) {
   await p.getByText("Virtueller Fahrer angelegt",{exact:true}).waitFor();
   const pilotId=await p.getByLabel("Fahrerprofil",{exact:true}).inputValue();
   assert(pilotId);
-  assert(await p.getByLabel("Renntempo nach Platzierung").isChecked());
+  assert(await p.getByLabel("Dynamisch im Rennen").isChecked());
+  await p.getByLabel("Dynamisch im freien Fahren").check();
   const occupancy = p.getByLabel("Boxenbelegung prüfen", { exact: true });
   assert(await occupancy.isChecked());
   await occupancy.uncheck();
@@ -732,6 +733,7 @@ async function api(q) {
   const profiles=await (await fetch(process.env.GUARD_BASE_URL+"/api/virtual-drivers/profiles")).json();
   const pilot=profiles.profiles.find(d=>d.id===pilotId);
   assert.equal(pilot.config.racePace,true);
+  assert.equal(pilot.config.practicePace,true);
   assert.equal(pilot.config.k1,1);
   assert.equal(pilot.config.checkPitOccupancy, false);
   assert.equal(pilot.config.fuelAt,5);assert.equal(pilot.config.autoFuel,true);
@@ -860,6 +862,9 @@ async function api(q) {
   const toggle=p.waitForRequest(r=>r.url().endsWith("/api/chaos-penalty/extra"));
   await p.getByRole("button",{name:"Zusatzstrafe AN"}).click();
   assert.deepEqual((await toggle).postDataJSON(),{token:"test-stop",enabled:false});
+  const clearPenalty=p.waitForRequest(r=>r.url().endsWith("/api/chaos-penalty/assign"));
+  await p.getByRole("button",{name:/Keiner · keine Strafe/}).click();
+  assert.deepEqual((await clearPenalty).postDataJSON(),{token:"test-stop",controller:null});
   ok("chaos-transfer");
   // Drive the real draft editor and the preference API in the isolated database.
   await p.unroute("**/api/bluetooth/status");

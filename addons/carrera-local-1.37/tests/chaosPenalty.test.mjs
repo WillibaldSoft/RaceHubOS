@@ -684,7 +684,7 @@ test("Gruppe 3 bleibt auch bei abgeschalteter Strafe für Chaos reserviert", asy
   await sync.handleTimerEvent({ controller: 0, sector: 2, timestamp: 2000 });
   assert.deepEqual(seen, [2]);
 });
-test("Virtuelle Fahrer können nur Rundenstrafen übernehmen", async () => {
+test("Virtuelle Fahrer können Boxen- und Rundenstrafen übernehmen", async () => {
   for (const mode of ["pit", "lap"]) {
     const { sync, drivers, tick, id, p } = watch({ mode });
     drivers[1].driverId = "bot";
@@ -696,13 +696,13 @@ test("Virtuelle Fahrer können nur Rundenstrafen übernehmen", async () => {
     await id();
     tick(1);
     const choice = p.monitor.manual();
-    assert.equal(choice.drivers[1].active, mode === "lap");
-    assert.equal(p.monitor.assign(choice.token, 3), mode === "lap");
-    assert.equal(p.cars.has(3), mode === "lap");
+    assert.equal(choice.drivers[1].active, true);
+    assert.equal(p.monitor.assign(choice.token, 3), true);
+    assert.equal(p.cars.has(3), true);
   }
 });
 
-test("Virtuelles Fehler-Chaos nennt den Auslöser auch bei ausgeschlossener Boxenstrafe", async () => {
+test("Virtuelles Fehler-Chaos nennt den Auslöser auch bei Boxenstrafe", async () => {
   const {PhoneChaos} = await import("../server/phone/chaos.js");
   for (const mode of ["lap","pit"]) {
     const {sync,s,drivers,p,cu,status} = setup({mode,race:true});
@@ -713,7 +713,37 @@ test("Virtuelles Fehler-Chaos nennt den Auslöser auch bei ausgeschlossener Boxe
     assert(sync.phoneChaos.vehicleFault(drivers[1],"R4"));
     status(1);
     assert.equal(p.monitor.manual()?.trigger,3);
-    assert.equal(p.cars.has(3),mode==="lap");
+    assert.equal(p.cars.has(3),true);
     assert.equal(p.cars.has(0),false);
+  }
+});
+
+test("Keiner widerruft nur diese Strafe und nur die letzte Zuordnung aktiviert den Schutz", async () => {
+  for (const final of [null, 3, 0]) {
+    const {tick,id,p,sync,drivers} = watch({mode:"pit"});
+    const selected = [];
+    drivers[1].driverId = "bot";
+    sync.bots = { profiles:new Map([["bot",{mode:"track"}]]), timer(){}, status(){},
+      rememberIncident(n){selected.push(n)} };
+    await id(3);
+    tick(1); tick(2); tick(0); await flush();
+    const previous = p.cars.get(3);
+    previous.overdue=2;
+    selected.length=0;
+    await id(0,3000); tick(1);
+    const choose = n => assert(p.monitor.assign(p.monitor.manual().token,n));
+    choose(3);
+    const old = p.monitor.manual().token;
+    choose(null);
+    assert.equal(p.monitor.manual().assigned,null);
+    assert(!p.monitor.assign(old,3));
+    assert(!p.monitor.assign(p.monitor.manual().token,undefined));
+    assert.equal(p.cars.get(3),previous);
+    assert.equal(p.cars.size,1);
+    if(final!==null) choose(final);
+    assert.deepEqual(selected,[]);
+    tick(2); tick(3);
+    assert.deepEqual(selected,final===3?[3]:[]);
+    if(final!==3) assert.equal(p.cars.get(3).overdue,2);
   }
 });

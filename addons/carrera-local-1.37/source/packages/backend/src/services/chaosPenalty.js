@@ -91,14 +91,12 @@ export class ChaosPenalty {
       !s._finishing
     );
   }
-  pitExcluded(id) {
-    if (this.rules.mode !== "pit") return false;
+  isVirtual(id) {
     const d = this.sync.sessionService.getDriverByController(id);
     const cfg = this.sync.bots?.profiles?.get(d?.driverId);
     return !!cfg && cfg.mode !== "human";
   }
   driver(id) {
-    if (this.pitExcluded(id)) return null;
     const s = this.sync.sessionService;
     const driver = s.getDriverByController(id);
     return driver && !driver._throttled && !s.hasDriverFinished(driver)

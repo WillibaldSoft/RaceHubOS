@@ -1,3 +1,5 @@
+import { incidentWindows, approachIncident, finishSection } from "./incidentPace.js";
+import { recordFinish, setRaceStep, tunePace, switchChance } from "./dynamicPace.js";
 import { fuelRoute } from "./virtualFuel.js";
 import { DriverLog } from "./driverLog.js";
 import { randomUUID } from "node:crypto";
@@ -13,6 +15,7 @@ export const defaults = () =>
     level: "equal",
     reference: 0,
     racePace: false,
+    practicePace: false,
     autoFuel: false,
     checkPitOccupancy: true,
     fuelAt: 4,
@@ -47,7 +50,8 @@ export function validate(slots) {
       !int(v.brake, 45, 65) ||
       !["easy", "equal", "hard"].includes(v.level) ||
       (v.racePace !== undefined && typeof v.racePace !== "boolean") ||
-      (v.racePace && v.mode !== "track") ||
+      (v.practicePace !== undefined && typeof v.practicePace !== "boolean") ||
+      ((v.racePace || v.practicePace) && v.mode !== "track") ||
       typeof v.autoFuel !== "boolean" ||
       typeof v.checkPitOccupancy !== "boolean" ||
       !int(v.fuelAt, 1, 13) ||
@@ -58,7 +62,7 @@ export function validate(slots) {
     return Object.fromEntries(
       Object.keys(defaults()[0]).map((k) => [
         k,
-        k === "racePace" ? v[k] === true : v[k],
+        k === "racePace" || k === "practicePace" ? v[k] === true : v[k],
       ]),
     );
   });
@@ -94,9 +98,9 @@ function median(values) {
     ? (a[Math.floor((a.length - 1) / 2)] + a[Math.floor(a.length / 2)]) / 2
     : null;
 }
-function add(a, v) {
+function add(a, v, size = 3) {
   a.push(v);
-  if (a.length > 3) a.shift();
+  if (a.length > size) a.shift();
 }
 export function pace(car, humans) {
   const v = car.cfg;
@@ -135,7 +139,7 @@ export function profile(car, now) {
   // The shortened estimate schedules the boosts, not a sensor deadline.
   const span = (measured * v.k1) / v.curve;
   // Extend by at most one poll, retaining 180 ms at the sector boundary.
-  const boostUntil = (end) => Math.min(span, span * end + 75) - 180;
+  const boostUntil = (end) => Math.min(span, span * end + 75) - 180 - (car.boostTrim || 0);
   const part = elapsed / span;
   // End acceleration early. Reserve polling and braking distance before bends.
   if (sector === 2 && part >= v.brake / 100)
@@ -180,55 +184,22 @@ export function trialButton(c, now) {
     elapsed < Math.min(span * 0.98, 4900)
   );
 }
-// Geraden / Grundgas. The pit and final corner remain at 8 across steps.
-const raceSteps = [
-  [8, 8],
-  [12, 8],
-  [12, 9],
-  [15, 10],
-  [15, 11],
-];
-function setRaceStep(car, step) {
-  car.raceStep = Math.max(0, Math.min(step, raceSteps.length - 1));
-  const [straight, curve] = raceSteps[car.raceStep];
-  car.cfg = { ...car.cfg, straight, curve, k1: 8, brake: 65 };
-  car.limit = straight;
-}
 export class VirtualDrivers {
   // Called after SessionService has ranked this crossing by laps and time.
   raceCrossing(driver) {
     const c = this.cars.find((c) => c.id === driver.controller);
-    if (!this.active || !c?.paceReady || c.raceStep == null) return;
+    if (!this.active || !c || driver.driverId !== c.driverId) return;
+    recordFinish(c, driver.totalLaps);
+    if (!c.paceReady || c.raceStep == null) return;
     c.paceReady = false;
-    if (
-      this.s.currentPhase !== "race" ||
-      this.s.sessionStatus !== "active" ||
-      driver.driverId !== c.driverId ||
-      this.s.hasDriverFinished(driver) ||
-      !driver.position
-    )
-      return;
-    const rivals = this.s.sessionDrivers.filter(
-      (d) =>
-        d.driverId &&
-        d.controller !== c.id &&
-        !d._throttled &&
-        !this.s.hasDriverFinished(d),
-    );
-    if (!rivals.length) return;
-    const ahead = rivals.some(
-      (d) =>
-        d.totalLaps > driver.totalLaps ||
-        (d.totalLaps === driver.totalLaps && d.totalTime < driver.totalTime),
-    );
-    const tied = rivals.some(
-      (d) =>
-        d.totalLaps === driver.totalLaps && d.totalTime === driver.totalTime,
-    );
-    if (!ahead && tied) return;
-    const delta = ahead ? 1 : -1;
-    setRaceStep(c, c.raceStep + delta);
-    c.raceState = ahead ? "Rückstand" : "Führung";
+    if (this.s.sessionStatus !== "active" || this.s.hasDriverFinished(driver)) return;
+    const opponents = this.s.sessionDrivers.filter(d =>
+      d.driverId && d.controller !== c.id && !d._throttled && !this.s.hasDriverFinished(d))
+      .map(d => ({driver: d, car: this.cars.find(o => o.id === d.controller && o.driverId === d.driverId)}))
+      .filter(o => o.car && o.car.pausedAt == null);
+    tunePace(c, driver, opponents, this.s, this.sync.desk?.elapsed, this.random, median);
+    if (typeof c.switchRoll === "number")
+      c.changeLane = c.switchRoll < switchChance(c, this.sync.desk?.vehicle(c.id)?.style);
     const row = this.log.pending.get(c.id);
     if (row) row.profile = c.cfg;
   }
@@ -382,6 +353,7 @@ export class VirtualDrivers {
           pausePending: !!c.pausePending,
           gas: this.run ? c.gas : 0,
           zone: c.zone,
+          cautious: c.caution ? Math.max(...c.caution.map(w => w.left)) : 0,
           target: c.target,
           limit: c.limit,
           racePace:
@@ -481,6 +453,7 @@ export class VirtualDrivers {
       // A CU interruption must not implicitly resume a deliberately parked car.
       const parked = this.canResume() ? this.interrupted.cars : [];
       this.cars = roster.map((c) => ({
+        caution: parked.find(old => old.id === c.id)?.caution?.map(w => ({...w, used:false})),
         pausedAt: parked.some((old) => old.id === c.id && old.pausedAt != null)
           ? this.clock()
           : null,
@@ -492,8 +465,11 @@ export class VirtualDrivers {
         gas: 0,
         zone: "Start erwartet",
       }));
-      if (this.s.currentPhase === "race") {
-        for (const c of this.cars) if (c.cfg.racePace) setRaceStep(c, 2);
+      if (!insidePitTrial) {
+        for (const c of this.cars) {
+          if (c.cfg.mode === "track" && (this.s.currentPhase === "race" ? c.cfg.racePace :
+              this.s.currentPhase === "practice" && c.cfg.practicePace)) setRaceStep(c, 2);
+        }
       }
       this.nonce = randomUUID();
       this.reason = "";
@@ -577,7 +553,7 @@ export class VirtualDrivers {
     r.pauseRevision++;
     for (const c of cars) {
       if ((c.pausedAt != null) === paused) continue;
-      c.changeLane = c.lane = c.paceReady = false;
+      c.changeLane = c.lane = c.paceReady = c.outpaced = false;
       c.dirty = true;
       c.line = null;
       if (paused) {
@@ -610,6 +586,13 @@ export class VirtualDrivers {
     if (this.s?.activeSessionId) this.autoSession = this.s.activeSessionId;
     this.nonce = randomUUID();
     return this.stop(reason);
+  }
+  rememberIncident(id) {
+    if (!this.canResume()) return;
+    const c = this.interrupted.cars.find(c => c.id === id && c.cfg.mode !== "human");
+    if (!c) return;
+    const windows = incidentWindows(c, this.interrupted.stoppedAt);
+    if (windows) c.caution = windows;
   }
   interrupt(reason) {
     return this.stop(reason, true);
@@ -688,6 +671,7 @@ export class VirtualDrivers {
     }
     if (resume && (r.sent || this.vehicleError?.session === r.session) && !r.waiting && !this.log.active) {
       this.interrupted = {
+        stoppedAt: this.clock(),
         session: r.session,
         cu: r.cu,
         generation: r.generation,
@@ -827,8 +811,16 @@ export class VirtualDrivers {
     let frame = RELEASE,
       any = false;
     for (const c of this.cars) {
-      const restricted = status.pit?.[c.id] || this.sync.chaos?.cars.has(c.id);
-      if (restricted) c.dirty = true;
+      const penalty = this.sync.chaos?.cars.get(c.id);
+      const repair = penalty && !penalty.release && this.sync.chaos.rules?.mode === "pit" ? penalty : null;
+      const restricted = status.pit?.[c.id] || !!penalty;
+      const event = this.sync.raceEvents?.cars.get(c.id);
+      if (restricted || status.pitUncertain?.[c.id] || event?.fault ||
+          (event && this.sync.raceEvents.raining && !event.wet) ||
+          (this.sync.desk?.flag && this.sync.desk.flag !== "green")) {
+        c.dirty = true;
+        c.outpaced = false;
+      }
       if (c.cfg.mode === "human") continue;
       const d = roster.find((d) => d.id === c.id);
       if (!d || d.driverId !== c.driverId) return this.stop("Fahrerwechsel");
@@ -851,9 +843,9 @@ export class VirtualDrivers {
       // Never change sector timing, USB heartbeat or the pit-specific deadlines.
       const parkedInPit = c.tank?.phase === "fill" && c.gas === 0 &&
         status.pit?.[c.id] === true && !status.pitUncertain?.[c.id] &&
-        (status.mode & 5) === 5;
+        (c.tank.repair ? !!(status.mode & 4) : (status.mode & 5) === 5);
       if (parkedInPit) {
-        const job = this.sync.raceEvents?.cars.get(c.id);
+        const job = !c.tank.repair && this.sync.raceEvents?.cars.get(c.id);
         if (job?.working && (job.task !== c.tank.workTask || job.ms > (c.tank.workMs ?? -1))) {
           c.tank.workTask = job.task;
           c.tank.workMs = job.ms;
@@ -903,7 +895,8 @@ export class VirtualDrivers {
       const fault = fuelRoute(c, status, now, {
         ring: this.s.virtualTrack?.ring,
         service: !!(this.sync.desk?.options.autoService&&this.sync.raceEvents?.cars.get(c.id)?.task),
-        penalty: !!this.sync.chaos?.cars.has(c.id),
+        penalty: !!penalty,
+        repair,
         occupied:
           uncertain ||
           // Virtual cars target the same second stall even in two-stall mode.
@@ -931,8 +924,8 @@ export class VirtualDrivers {
       const approaching =
         c.tank?.phase === "route" &&
         c.sector === 2 &&
-        c.times[2].length &&
-        now - c.at >= Math.min(...c.times[2]) * 0.85;
+        (c.times[2].length ? now - c.at >= Math.min(...c.times[2]) * 0.85 :
+          c.tank.repair && now - c.at >= 4800);
       // Slow only the final approach. The tank sensor still triggers the stop.
       if (approaching && !c.tank.yielding && now - c.at >= 4800) {
         c.gas = Math.min(c.gas, 4);
@@ -958,7 +951,12 @@ export class VirtualDrivers {
           c.zone = "Weiterfahrt bis zum Sensor";
         }
       }
-      if(this.sync.desk)c.gas=this.sync.desk.throttle(c.id,c.gas,c.zone);
+      approachIncident(c, now);
+      if (this.sync.desk) {
+        const requested = c.gas;
+        c.gas = this.sync.desk.throttle(c.id, requested, c.zone);
+        if (c.gas < requested) c.cappedLap = true;
+      }
       const pos = 1 + c.id * 2;
       frame =
         frame.slice(0, pos) +
@@ -1064,13 +1062,14 @@ export class VirtualDrivers {
     c.pitSplit = null;
     const validSection =
       c.sector && c.sector !== sector && dt >= 800 && dt <= 20000;
+    finishSection(c, validSection, dt);
     const dynamic = c.cfg.mode === "track" || c.cfg.mode === "adaptive";
     const fallback = dynamic && c.sector && !pitBypass && !validSection;
     if (fallback && c.testLines != null)
       return this.stop("Sensorfolge unklar · Weichentest abgebrochen");
     // A bad event is only a new reference point. Do not learn its times,
     // fire a random switch or change the speed of another controller.
-    if (c.resync) c.dirty = true;
+    if (c.resync || (c.cfg.mode === "human" && c.sector && !validSection)) c.dirty = true;
     c.resync = !!fallback;
     if (pitBypass || fallback) {
       c.line = null;
@@ -1081,7 +1080,7 @@ export class VirtualDrivers {
     if (sector === 1) c.paceReady = false;
     const learned = c.times[1].length >= 2 && c.times[2].length >= 2;
     if (validSection && !c.dirty) add(c.times[c.sector], dt);
-    c.changeLane =
+    c.switchRoll =
       sector === 1 &&
       c.sector === 2 &&
       dt >= 800 &&
@@ -1094,7 +1093,9 @@ export class VirtualDrivers {
       c.times[1].length >= 2 &&
       c.times[2].length >= 2 &&
       firstSwitchAt(c) < 2350 &&
-      this.random() < ({calm:0.2,sport:0.8}[this.sync.desk?.vehicle(c.id)?.style]??0.6);
+      this.random();
+    c.changeLane = typeof c.switchRoll === "number" &&
+      c.switchRoll < switchChance(c, this.sync.desk?.vehicle(c.id)?.style);
     c.sector = sector;
     c.at = now;
     c.pitWatchAt = null;
@@ -1102,6 +1103,10 @@ export class VirtualDrivers {
     if (sector === 1) {
       if (c.testLines != null) c.testLines++;
       const lap = timestamp - c.line;
+      c.fullPaceLap = !c.cappedLap;
+      c.cappedLap = false;
+      c.cleanLap = false;
+      c.outpaced = false;
       if (
         !c.dirty &&
         c.line != null &&
@@ -1109,7 +1114,8 @@ export class VirtualDrivers {
         lap <= 40000 &&
         !this.sync.chaos?.cars.has(c.id)
       ) {
-        add(c.laps, lap);
+        c.cleanLap = true;
+        add(c.laps, lap, 5);
         c.paceReady = learned && c.raceStep != null;
         if (c.cfg.mode === "adaptive")
           pace(

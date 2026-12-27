@@ -3,7 +3,7 @@
 > [!WARNING]
 > **Versuch – noch nicht stabil · Experimental, unstable build**
 >
-> In der Rennzentrale unter „Strategie“ lässt sich der 1:1-Ausgleich für Rennen und freies Fahren getrennt einstellen. Im Rennen ist er voreingestellt, im freien Fahren zunächst aus. Bei 1,5 bzw. 4 Sekunden Vorsprung sinkt das Limit am Handregler um bis zu eine bzw. zwei CU-Stufen. Bei Rückstand steigt es schrittweise bis zum eingestellten Maximum.
+> In der Rennzentrale unter „Strategie“ lässt sich der 1:1-Ausgleich für Rennen und freies Fahren getrennt einstellen. Im Rennen ist er voreingestellt, im freien Fahren zunächst aus. Erst wenn der virtuelle Fahrer eine saubere Runde mit 15/11/8 weiter zurückfällt, greift der Ausgleich. Bei 1,5 bzw. 4 Sekunden Vorsprung sinkt das Limit am Handregler um bis zu eine bzw. zwei CU-Stufen. Bei Rückstand steigt es schrittweise bis zum eingestellten Maximum.
 >
 > Bei Sensor-, Tank- oder Boxenservicefehlern eines virtuellen Fahrers fordert RaceHubOS einmal Chaos an. Regler und Ursache stehen im Rennbildschirm. Bei fehlender Bestätigung sofort die CU prüfen. Erst nach bestätigtem Stopp, Kontrolle der Fahrzeuge und freier Bahn mit START die Ampel auslösen. Eine fehlgeschlagene Reglerrückgabe sperrt die Weiterfahrt. Die neuen Abläufe wurden bisher nur simuliert.
 >

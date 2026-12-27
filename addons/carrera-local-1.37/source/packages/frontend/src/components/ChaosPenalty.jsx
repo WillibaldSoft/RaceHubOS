@@ -105,7 +105,14 @@ export function ChaosControl() {
                   " " +
                   chaosChoice.unit}
             </span>
-            {chaosChoice.showExtraButton && chaosChoice.trigger != null && (
+            <button type="button" disabled={busy || !connected}
+              aria-pressed={chaosChoice.assigned == null}
+              onClick={() => update("/assign", {controller: null})}
+              className={"rounded-lg border px-3 py-2 font-bold " +
+                (chaosChoice.assigned == null ? "bg-emerald-700 border-emerald-300" : "bg-zinc-800 border-zinc-400")}>
+              Keiner · keine Strafe
+            </button>
+            {chaosChoice.showExtraButton && chaosChoice.trigger != null && chaosChoice.assigned != null && (
               <button
                 type="button"
                 disabled={busy || !connected}
@@ -154,15 +161,13 @@ export function ChaosControl() {
                   }
                 >
                   <span className="block truncate font-bold" title={d.name}>
-                    R{d.id + 1} · {d.name || "Regler " + (d.id + 1)}
+                    R{d.id + 1} · {d.name || "Regler " + (d.id + 1)}{d.virtual && " · virtuell"}
                   </span>
                   <span className="block text-xs">
                     {trigger
                       ? "Auslöser"
                       : !d.active
-                        ? d.pitExcluded
-                          ? "Virtuell · keine Boxenstrafe"
-                          : "Nicht aktiv"
+                        ? "Nicht aktiv"
                         : selected
                           ? "Strafe zugeordnet"
                           : "Strafe zuweisen"}
@@ -196,7 +201,7 @@ export function ChaosControl() {
           type="button"
           onClick={() => dismiss(token)}
         >
-          {chaosChoice ? "Ohne Strafe schließen" : "Schließen"}
+          Schließen
         </button>
       )}
     </aside>

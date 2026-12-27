@@ -116,13 +116,12 @@ export class PhoneChaos {
           s.getDriverByController(t.controller)?.driverId !== t.id
         )
           return false;
-        if (owner?.eligible() && (owner.driver(t.controller) || (reason && owner.pitExcluded(t.controller)))) {
+        if (owner?.eligible() && owner.driver(t.controller)) {
           m.signal = {
             id: t.controller,
             session: t.session,
             at: owner.clock(),
             sent: true,
-            vehicleFault: !!reason,
             sequence: t.sequence,
           };
           m.blocked = true;

@@ -73,7 +73,7 @@ export class ChaosMonitor {
           id,
           name: o.sync.sessionService.getDriverByController(id).driver?.name,
           active: !!o.driver(id),
-          ...(o.pitExcluded(id) ? { pitExcluded: true } : {}),
+          virtual: o.isVirtual(id),
         })),
     };
   }
@@ -111,8 +111,8 @@ export class ChaosMonitor {
     if (
       !choice ||
       choice.token !== token ||
-      choice.assigned === id ||
-      !choice.drivers.some((d) => d.id === id && d.active)
+      (id !== null && (choice.assigned === id ||
+        !choice.drivers.some((d) => d.id === id && d.active)))
     )
       return false;
     const stop = this.stop,
@@ -120,6 +120,10 @@ export class ChaosMonitor {
     if (old && (old.release || this.owner.cars.get(old.id) !== old))
       return false;
     if (!this.select(id)) return false;
+    if (id === null) {
+      this.log("Keiner · keine neue Strafe");
+      return true;
+    }
     this.log(
       choice.trigger == null
         ? "Manuell zugeordnet"
@@ -143,8 +147,8 @@ export class ChaosMonitor {
       old = stop.penalty;
     const previous = o.cars.get(id);
     const transferred = stop.trigger != null && id !== stop.trigger;
-    const next = o.apply(id, transferred && stop.extraEnabled);
-    if (!next) return false;
+    const next = id === null ? null : o.apply(id, transferred && stop.extraEnabled);
+    if (id !== null && !next) return false;
     if (old) {
       if (stop.previous && o.driver(old.id)) {
         stop.previous.repair = null;
@@ -161,7 +165,7 @@ export class ChaosMonitor {
     this.stop.trigger = id;
     this.signal = null;
     this.log(message, id, delay);
-    if (!this.select(id) && this.owner.pitExcluded(id)) this.stop.claimed = true;
+    this.select(id);
   }
   receive(id, timestamp) {
     const o = this.owner,
@@ -237,7 +241,7 @@ export class ChaosMonitor {
         !signal.ambiguous &&
         signal.session === o.sync.sessionService.activeSessionId &&
         now - signal.at <= windowMs &&
-        (o.driver(signal.id) || (signal.vehicleFault && o.pitExcluded(signal.id)))
+        o.driver(signal.id)
       ) {
         this.match(
           signal.id,
@@ -274,6 +278,11 @@ export class ChaosMonitor {
         message: "CU meldet wieder Fahrt ohne Startampel. Bahn prüfen.",
       };
     }
+    // Finalize only the last selection, after all corrections during the stop.
+    const selected = this.stop?.penalty;
+    if (selected && o.cars.get(selected.id) === selected && !selected.release &&
+        selected.session === o.sync.sessionService.activeSessionId && o.isVirtual(selected.id))
+      o.sync.bots?.rememberIncident?.(selected.id);
     this.stop = null;
     if (status.start !== 0 || prev?.start !== 0) {
       this.signal = null;

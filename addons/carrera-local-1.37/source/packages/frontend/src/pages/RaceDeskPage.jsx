@@ -104,7 +104,7 @@ function Options({ value, change }) {
         </section>
         <section className={card}>
           <h3 className="font-bold">Rennbedingungen</h3>
-          {(value.duel || value.duelPractice) && <p>Nur gegen einen virtuellen Fahrer. Ab 1,5 s Vorsprung sinkt dein Tempolimit um eine CU-Stufe, ab 4 s um zwei. Bei knappem Abstand oder Rückstand steigt es wieder. Pro Runde ändert sich höchstens eine Stufe.</p>}
+          {(value.duel || value.duelPractice) && <p>Nur gegen einen dynamischen virtuellen Fahrer. Erst wenn er bei 15/11/8 weiter zurückfällt, sinkt dein Tempolimit ab 1,5 s Vorsprung um eine CU-Stufe, ab 4 s um zwei. Bei knappem Abstand oder Rückstand steigt es wieder. Pro Runde ändert sich höchstens eine Stufe.</p>}
           {value.wear && (
             <>
               <p>

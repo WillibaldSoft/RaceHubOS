@@ -10,7 +10,13 @@ Unter „Virtuelle Fahrer“ ein Profil auswählen und „Bei Bedarf tanken“ a
 
 Bei ausgeschalteter Prüfung bleiben alle Weichen zur zweiten Tankposition geschaltet. Die CU unterscheidet die beiden Plätze nicht. Für diese Einstellung den zweiten Platz für virtuelle Fahrer freihalten. Virtuelle Fahrer warten bei konkurrierenden automatischen Tankanfahrten weiterhin aufeinander. Eine unklare eigene Sensormeldung hat Vorrang.
 
-Boxenstrafen sind für virtuelle Fahrer gesperrt, weil Gas 0 mit Weichentaste einen Tankvorgang auslösen kann. Rundenstrafen bleiben möglich. Gruppe 3 bleibt für Cockpit-XP reserviert.
+„Keiner · keine Strafe“ hebt die Zuordnung für den aktuellen Vorfall auf. Frühere Strafen bleiben bestehen. Virtuelle Fahrer können Runden- und Boxenstrafen übernehmen. Bei der automatischen Reparatur am Fröhlichring bleibt die Weichentaste am Tankplatz losgelassen. Steigt der Tankstand trotzdem, muss der Fahrer den Stopp wiederholen. Gruppe 3 bleibt für Cockpit-XP reserviert.
+
+Nach der endgültigen Zuordnung zu einem virtuellen Fahrer schätzt RaceHubOS die Stelle anhand des letzten Sensors. Die Reduktion gilt von 1,5 Sekunden vor bis 0,25 Sekunden nach der Unterbrechung. Bei den nächsten drei gültigen Passagen sinkt das Gas um bis zu zwei, eine und eine Stufe. Die geschätzte Position kann abweichen. Ein Abflug bleibt möglich.
+
+## Dynamische Fahrweise
+
+Im Fahrerprofil lassen sich Rennen und freies Fahren einzeln aktivieren. Nach der Lernfahrt beginnt der Fahrer bei 14/10/8. Abstand und bis zu fünf gültige Vergleichsrunden beeinflussen das Tempo zwischen 11/8/8 und 15/11/8. Im Angriff wechselt er häufiger die Spur, bei der Verteidigung seltener. Der Schlussspurt beginnt drei Runden vor dem Ziel, bei Zeitrennen anhand der geschätzten Restdistanz.
 
 ## Vor dem Test
 

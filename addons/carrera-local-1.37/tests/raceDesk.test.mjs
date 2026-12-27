@@ -96,7 +96,8 @@ test("Kleinste Grenze und Stopp haben Vorrang", () => {
 test("Verbindungsstatistik zählt Fehler und erfolgreiche Antwort", () => {
   const h = new ConnectionStats();
   h.record(0, null, "Fehler", 210);
-  h.record(210, { type: "status" }, 235);
+  h.record(210, { type: "status" }, null, 235);
+  assert.equal(h.last, 25);
   assert.equal(h.failures, 1);
   assert.equal(h.streak, 0);
   assert.equal(h.slow, 1);
@@ -220,7 +221,7 @@ function versus(options) {
   const f = fixture(options);
   const cfg = { mode: "track" };
   f.sync.bots.profiles.set("B", cfg);
-  Object.assign(f.sync.bots, { active: true, cars: [{ id: 1, driverId: "B", cfg }] });
+  Object.assign(f.sync.bots, { active: true, cars: [{ id: 1, driverId: "B", cfg, raceStep:4, outpaced:true }] });
   return f;
 }
 test("Duell vergleicht dieselbe Runde, begrenzt nur den Menschen und gibt stufenweise frei", async () => {
@@ -271,4 +272,19 @@ test("Freies Fahren und Rennen haben unabhängige Duellschalter", async () => {
     await f.tick(); await f.lap(); await f.lap();
     assert.deepEqual(f.writes, phase === "practice" ? [[0,9]] : []);
   }
+});
+test("Handregler erst nach bestätigtem Zeitverlust bei Maximaltempo reduzieren", async () => {
+  const f = versus();
+  const car = f.sync.bots.cars[0];
+  car.raceStep=3;
+  await f.tick(); await f.lap(); await f.lap();
+  car.raceStep=4; car.outpaced=false;
+  await f.lap();
+  assert.deepEqual(f.writes,[]);
+  car.outpaced=true;
+  await f.lap();
+  assert.deepEqual(f.writes,[[0,9]]);
+  car.raceStep=3;
+  await f.lap();
+  assert.deepEqual(f.writes,[[0,9],[0,10]]);
 });

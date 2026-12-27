@@ -414,49 +414,76 @@ test("Doppelweiche: 15/11/8 vor dem Tastendruck drosseln, erst am Sensor freigeb
   assert.equal(sent.at(-1), "C810000000000");
   await b.stop("Test");
 });
-test("Rennposition nach Lernphase, Führungswechsel und feste Obergrenze", async () => {
-  const { b, sync, arm, tick } = setup(),
-    s = sync.sessionService;
-  s.currentPhase = "race";
+async function battle(phase = "race") {
+  const { b, sync, arm, tick } = setup(), s = sync.sessionService;
+  s.currentPhase = phase;
   s.sessionDrivers.length = 2;
-  const [me, rival] = s.sessionDrivers;
-  b.profiles.get("0").racePace = true;
+  const [bot, human] = s.sessionDrivers;
+  Object.assign(b.profiles.get("0"), {racePace:true, practicePace:true});
+  b.random = () => 0.7;
   await arm();
   tick(20);
-  const c = b.cars[0],
-    values = () => [c.limit, c.cfg.curve, c.cfg.k1, c.cfg.brake];
-  assert.deepEqual(values(), [12, 9, 8, 65]);
-  let t = 100;
-  b.timer({ controller: 0, sector: 1, timestamp: t });
-  function lap(gap, dirty = false) {
-    c.dirty = dirty;
-    b.timer({ controller: 0, sector: 2, timestamp: (t += 4000) });
-    b.timer({ controller: 0, sector: 1, timestamp: (t += 4500) });
-    Object.assign(me, {
-      position: gap < 0 ? 2 : 1,
-      totalTime: t,
-      totalLaps: Math.floor(t / 8500),
-    });
-    Object.assign(rival, { totalTime: t + gap, totalLaps: me.totalLaps });
-    b.raceCrossing(me);
-    b.raceCrossing(me);
-    return values();
+  const c = b.cars[0], ref = b.cars[1];
+  for (const controller of [0,1]) b.timer({controller,sector:1,timestamp:100});
+  function cross(d, time, dirty) {
+    const controller = d.controller, car = b.cars[controller];
+    car.dirty = dirty;
+    b.timer({controller,sector:2,timestamp:car.line + 4000});
+    b.timer({controller,sector:1,timestamp:time});
+    Object.assign(d,{position:1,totalTime:time-100,totalLaps:(d.totalLaps||0)+1});
+    b.raceCrossing(d);
+    b.raceCrossing(d);
   }
-  assert.deepEqual(lap(200), [12, 9, 8, 65]);
-  assert.deepEqual(lap(200), [12, 9, 8, 65]);
-  assert.deepEqual(lap(200), [12, 8, 8, 65]);
-  assert.deepEqual(lap(200), [8, 8, 8, 65]);
-  assert.deepEqual(lap(200), [8, 8, 8, 65]);
-  assert.deepEqual(lap(-500, true), [8, 8, 8, 65]);
-  assert.deepEqual(lap(-500), [12, 8, 8, 65]);
-  assert.deepEqual(lap(-500), [12, 9, 8, 65]);
-  assert.deepEqual(lap(-500), [15, 10, 8, 65]);
-  assert.deepEqual(lap(-500), [15, 11, 8, 65]);
-  assert.deepEqual(lap(-500), [15, 11, 8, 65]);
-  assert.deepEqual(lap(0), [15, 11, 8, 65]);
-  assert.equal(b.view().cars[0].racePace.state, "Rückstand");
-  assert.equal(b.profiles.get("0").curve, 2);
-  await b.stop("Test");
+  function lap(gap, dirty=false, ms=8500) {
+    const time = ref.line + ms;
+    if (gap >= 0) cross(human,time,false);
+    cross(bot,time+gap,dirty);
+    if (gap < 0) cross(human,time,false);
+    return [c.limit,c.cfg.curve,c.cfg.k1,c.cfg.brake];
+  }
+  return {b,c,ref,lap,s};
+}
+test("Fünf saubere Runden, Angriff, Maximalrunde und wachsender Rückstand", async () => {
+  const {b,c,ref,lap} = await battle();
+  try {
+    assert.deepEqual(lap(200),[14,10,8,65]);
+    lap(400);
+    assert.deepEqual(lap(800),[15,10,8,65]);
+    assert.equal(c.raceState,"Angriff");
+    assert(c.changeLane);
+    assert(c.boostTrim > 0 && c.boostTrim <= 75);
+    assert.deepEqual(lap(1600),[15,11,8,65]);
+    assert(!c.outpaced);
+    lap(2200);
+    assert(c.outpaced);
+    assert.equal(c.boostTrim,0);
+    lap(2100,false,9000);
+    assert(!c.outpaced);
+    assert.equal(ref.laps.length,5);
+    assert.equal(c.target,8500);
+    lap(3000,true);
+    assert(!c.outpaced);
+    assert.equal(b.profiles.get("0").curve,2);
+  } finally { await b.stop("Test"); }
+});
+test("Verteidigung, klare Führung und Schlussspurt nur im Rennen", async () => {
+  for (const phase of ["race","practice"]) {
+    const {b,c,lap,s} = await battle(phase);
+    try {
+      lap(-500); lap(-500); lap(-500);
+      assert.equal(c.raceState,"Verteidigung");
+      assert(!c.changeLane);
+      lap(-2400);
+      assert.deepEqual(lap(-4200),[13,9,8,65]);
+      assert.deepEqual(lap(-4300),[11,8,8,65]);
+      s.sessionConfig.maxLaps=10;
+      lap(-4400);
+      assert.equal(c.limit,phase==="race"?13:11);
+      lap(-4500); lap(-4600);
+      assert.equal(c.raceState,phase==="race"?"Schlussspurt":"Führung");
+      assert.equal(c.cfg.k1,8);
+    } finally { await b.stop("Test"); }
+  }
 });
 test("Renntempo verändert weder Training noch Qualifying", async () => {
   for (const phase of ["practice", "qualif"]) {
@@ -495,7 +522,7 @@ test("Fahrerprofil wandert frei mit, menschliche Regler bleiben unberührt", asy
       sent.at(-1),
       "C" + "00".repeat(index) + "80" + "00".repeat(5 - index),
     );
-    assert.equal(b.view().cars[0].racePace.straight, 12);
+    assert.equal(b.view().cars[0].racePace.straight, 14);
     await b.stop("Test");
   }
   s.sessionDrivers = [human];
@@ -1405,4 +1432,133 @@ test("Tankfehler löst Chaos aus, unbestätigte Reglerrückgabe sperrt die Weite
   sync.cuStatus.start = 2; tick(100);
   assert(!b.autoReady());
   await assert.rejects(arm());
+});
+test("Zeitrennen schätzt drei Schlussrunden, ein Fahrzeuglimit verhindert den Ausgleich", async () => {
+  const {b,c,s,lap} = await battle();
+  try {
+    lap(100); lap(200); lap(300);
+    s.sessionConfig.maxDuration = 60000;
+    b.sync.desk = { elapsed: 42000, vehicle:()=>null };
+    lap(600);
+    assert.equal(c.raceState,"Schlussspurt");
+    lap(1600);
+    c.cappedLap = true;
+    lap(2300);
+    assert.equal(c.raceStep,4);
+    assert(!c.outpaced);
+  } finally { await b.stop("Test"); }
+});
+test("Dynamische Beschleunigung bleibt innerhalb des ursprünglichen Fensters", () => {
+  const c={cfg:{mode:"track",k1:8,curve:10,brake:65},at:0,limit:14,times:{1:[5000,5000],2:[5000,5000]}};
+  for (const sector of [1,2]) {
+    let trimmed=0;
+    for(let t=0;t<=5500;t+=5) {
+      const normal=profile({...c,sector},t)[0], short=profile({...c,sector,boostTrim:75},t)[0];
+      assert(short<=normal);
+      if (short<normal) trimmed++;
+      if (sector===2 && t>=2600) assert.equal(short,8);
+    }
+    assert(trimmed>0);
+  }
+});
+
+test("Chaos-Stelle verwendet Unterbrechungszeit, übersteht Neustart und läuft nach drei Passagen aus", async () => {
+  const {approachIncident,finishSection,incidentWindows}=await import("../source/packages/backend/src/services/incidentPace.js");
+  const {b,arm,tick,sync}=setup();
+  await arm(); tick(10); await settled();
+  const old=b.cars[0];
+  Object.assign(old,{at:-2800,sector:2,times:{1:[4000],2:[5000]}});
+  sync.cuStatus.start=1;
+  tick(100); await settled();
+  tick(5000);
+  b.rememberIncident(0);
+  sync.cuStatus.start=2; tick(100);
+  await b.arm({session:"s",nonce:b.nonce},true);
+  try {
+    const c=b.cars[0];
+    assert(!b.cars.find(o=>o.id===5).caution);
+    Object.assign(c,{sector:2,at:0});
+    const gas=t=>{ c.gas=10;approachIncident(c,t);return c.gas; };
+    assert.equal(gas(1300),10);
+    assert.equal(gas(3300),10);
+    for(const expected of [8,9,9,10]){
+      assert.equal(gas(2000),expected);
+      assert.equal(gas(2100),expected);
+      finishSection(c,true,5000);
+    }
+    assert(!c.caution);
+    assert.equal(incidentWindows(old,30000),undefined);
+    const split=incidentWindows({...old,at:5000,previousSpan:4000},5300);
+    assert.equal(split[1].sector,1);
+    assert.equal(split[1].from,2800);
+  } finally {await b.stop("Ende");}
+});
+test("Virtuelle Chaos-Reparatur auch ohne Tankautomatik, ohne Weichentaste, Ausfahrt nach Freigabe", async () => {
+  const {fuelRoute}=await import("../source/packages/backend/src/services/virtualFuel.js");
+  for (const retry of [false,true]) {
+    const c={cfg:{curve:10,autoFuel:false},id:0,gas:8,sector:2};
+    const repair={seconds:10},status={mode:5,pit:[false],fuel:[2]};
+    const route=t=>fuelRoute(c,status,t,{ring:true,repair,penalty:true});
+    route(0);
+    assert.equal(c.gas,7);assert(c.lane);
+    status.pit[0]=true;
+    route(500);
+    assert.equal(c.gas,0);assert(!c.lane);
+    route(10200);
+    assert.equal(c.gas,0);assert(!c.lane);
+    if(retry) repair.refuelled=true; else repair.ready=true;
+    route(10600);
+    assert.equal(c.gas,6);assert(!c.lane);
+    status.pit[0]=false;
+    route(12000);
+    assert(!c.tank);
+    if(retry) {repair.refuelled=false;route(12200);assert(c.lane);}
+  }
+});
+test("Kompletter Chaos-Boxenstopp mit 25 Sekunden Reparatur und bestätigter Ausfahrt", async () => {
+  const {ChaosPenalty,defaults:rules}=await import("../source/packages/backend/src/services/chaosPenalty.js");
+  const {b,arm,tick,sync,sent}=setup();
+  const s=sync.sessionService;
+  s.sessionDrivers.length=1;
+  s.getDriverByController=id=>s.sessionDrivers.find(d=>d.controller===id);
+  s.isActive=()=>true;
+  sync.bots=b;
+  sync.publishDevice=()=>{};
+  sync.source.speedLevels=new Map([[0,10]]);
+  sync.source.setSpeed=async (id,v,guard)=>{assert(guard());sync.source.speedLevels.set(id,v)};
+  const penalty=sync.chaos=new ChaosPenalty(sync,{...rules,practice:true,mode:"pit",repairSeconds:25},b.clock);
+  Object.assign(b.profiles.get("0"),{curve:10,straight:14,k1:8,autoFuel:false});
+  Object.assign(sync.cuStatus,{mode:5,pit:[false],fuel:[2]});
+  const step=async(start,pit=false)=>{
+    sync.cuStatus.start=start;
+    sync.cuStatus.pit=[pit];
+    if(b.active)b.heartbeat(b.run.owner);
+    tick(100);
+    penalty.status({...sync.cuStatus});
+    await settled();
+  };
+  await arm();
+  try {
+    await step(0);
+    b.timer({controller:0,sector:1,timestamp:100});
+    for(let i=0;i<20;i++)await step(0);
+    penalty.monitor.receive(0,2000);
+    await step(1);
+    assert.equal(penalty.monitor.manual().assigned,0);
+    await step(2);
+    await b.arm({session:"s",nonce:b.nonce},true);
+    assert.equal(b.view().cars[0].cautious,3);
+    for(const n of [3,4,5,6,7,0])await step(n);
+    assert.equal(sent.at(-1),"C810000000000");
+    for(let i=0;i<251;i++) {
+      await step(0,true);
+      assert.equal(sent.at(-1),"C000000000000");
+      assert(b.active);
+    }
+    await step(0,true);
+    assert.equal(sent.at(-1),"C600000000000");
+    await step(0,false);
+    assert.equal(penalty.cars.size,0);
+    assert.equal(sync.source.speedLevels.get(0),10);
+  } finally {await b.stop("Ende");}
 });
