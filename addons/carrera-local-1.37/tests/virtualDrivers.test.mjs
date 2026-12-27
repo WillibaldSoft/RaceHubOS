@@ -121,9 +121,11 @@ test("USB-Freigabe, Handregler, Chaos und Rückgabe", async () => {
   await assert.rejects(arm);
   sync.sessionService.virtualTrack.ring = true;
   await arm();
-  sync.cuStatus.start = 3;
-  tick(50);
-  assert.equal(sent.length, 0);
+  for (const n of [2,3,4,5,6,7]) {
+    sync.cuStatus.start=n;
+    tick(50);
+    assert.equal(sent.length, 0);
+  }
   sync.cuStatus.start = 0;
   tick(50);
   assert.equal(sent[0], "C200000000020");
@@ -1303,8 +1305,7 @@ test("Fahrpause ersetzt weder USB-Wächter noch ESC und übersteht Chaos", async
   sync.cuStatus.start = 2;
   tick(80);
   await b.arm({ session: "s", nonce: b.nonce }, true);
-  sync.cuStatus.start = 7;
-  tick(80);
+  for (const n of [3,4,5,6,7]) { sync.cuStatus.start=n; tick(80); }
   sync.cuStatus.start = 0;
   tick(80);
   await settled();
@@ -1552,4 +1553,61 @@ test("Komplette Chaos-Durchfahrt ohne Gas 0 mit bestätigter Ausfahrt", async ()
     assert.equal(penalty.cars.size,0);
     assert.equal(sync.source.speedLevels.get(0),10);
   } finally {await b.stop("Ende");}
+});
+
+test("Frühstart vor dem ersten Gas: wiederholte Abbrüche abwarten, erst nach vollständiger Ampel fahren",async()=>{
+  for (const abort of [8,9,0]) {
+    const {b,sync,tick,sent}=setup();
+    const s=sync.sessionService;
+    s.sessionConfig.startedAt=null;
+    const light=n=>{ sync.cuStatus.start=n; tick(80); };
+    const auto=()=>b.arm({session:"s",nonce:b.nonce},true);
+    light(1); await auto();
+    for(const n of [2,3,abort,0]) light(n);
+    assert(!b.active && b.view().resumePending);
+    s.sessionConfig.startedAt=1;
+    assert(!b.autoReady());
+    for(const seq of [[2,3,5,6,7,0],[2,3,4,5,6,8,0],[2,3,4,5,6,0]]){
+      light(seq[0]); assert(b.autoReady()); await auto();
+      for(const n of seq.slice(1)) light(n);
+      assert(!b.active && b.view().resumePending);
+      assert.deepEqual(sent,[]);
+    }
+    for(const n of [1,2,2,3,4]) light(n);
+    assert(b.autoReady()); await auto();
+    for(const n of [4,5,6,7,7]) light(n);
+    assert.deepEqual(sent,[]);
+    light(0); await settled();
+    assert.deepEqual(sent,["C200000000020"]);
+    await b.stop("Ende");
+  }
+});
+test("CU-Abbruch während Fahrt gibt neutral zurück und respektiert einen manuellen Stopp",async()=>{
+  for(const manual of [true,false]){
+    const {b,arm,sync,tick,sent}=setup();
+    const light=n=>{ sync.cuStatus.start=n; tick(80); };
+    await arm(); light(0);await settled();
+    light(9); await settled();
+    assert.equal(sent.at(-1),"C000000000000");
+    light(0);assert(!b.autoReady());
+    if(manual) await b.stopDrive("ESC");
+    light(1);light(2);
+    assert.equal(b.autoReady(),!manual);
+    if(!manual)await b.arm({session:"s",nonce:b.nonce},true);
+    for(const n of [3,4,5,6,7,0])light(n);
+    assert.equal(sent.length,manual?2:3);
+    await b.stop("Ende");
+  }
+});
+test("Bereits laufende Sitzung darf nur mit einer neuen Ampel automatisch einsteigen",async()=>{
+  const {b,sync,tick,sent}=setup();
+  const light=n=>{sync.cuStatus.start=n;tick(80)};
+  for(const n of [0,7,0,1,4,5,6,7,0]){light(n);assert(!b.autoReady());}
+  light(2);light(3);assert(b.autoReady());
+  await b.arm({session:"s",nonce:b.nonce},true);
+  for(const n of [4,5,6,7])light(n);
+  assert.deepEqual(sent,[]);
+  light(0);
+  assert.equal(sent.length,1);
+  await b.stop("Ende");
 });

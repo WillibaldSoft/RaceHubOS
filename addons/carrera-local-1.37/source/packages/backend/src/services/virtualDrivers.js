@@ -299,6 +299,28 @@ export class VirtualDrivers {
       )
     );
   }
+  // Track the countdown even before the desktop acquires its driving lease.
+  // Status 1 is the waiting grid. Only 2..6, GO (7), then driving (0) count.
+  observeLights(light, gap) {
+    const session = this.s?.activeSessionId;
+    if (this.lightSession !== session || gap > 600 || this.lightCu !== this.cu ||
+        this.lightGeneration !== this.cu?._connectionGeneration) {
+      this.lightSession = session;
+      this.lightCu = this.cu;
+      this.lightGeneration = this.cu?._connectionGeneration;
+      this.lightStep = 0;
+    }
+    const previous = this.lightStep;
+    if (light === 2) {
+      // A missed desktop request may be tried again only on a fresh countdown.
+      if (previous !== 2 && !this.run && !this.checking) this.nonce = randomUUID();
+      this.lightStep = 2;
+    }
+    else if (light >= 3 && light <= 7 && (light === previous || light === previous + 1))
+      this.lightStep = light;
+    else this.lightStep = 0;
+    return light === 0 && previous === 7;
+  }
   autoReady() {
     const light = this.sync.cuStatus?.start;
     return !!(
@@ -306,7 +328,8 @@ export class VirtualDrivers {
       this.s.sessionStatus === "active" &&
       ((!this.s.sessionConfig?.startedAt &&
         this.autoSession !== this.s.activeSessionId) ||
-        (light >= 2 && this.canResume())) &&
+        (light >= 2 && this.lightStep === light &&
+          (this.canResume() || this.autoSession !== this.s.activeSessionId))) &&
       !this.run &&
       !this.releasing &&
       !this.releaseFailed &&
@@ -485,6 +508,7 @@ export class VirtualDrivers {
         normalSwitches: normalSwitches === true,
         beat: this.clock(),
         automatic,
+        requiresLights: automatic || (start >= 1 && start <= 7),
         waiting: true,
         created: this.clock(),
       };
@@ -669,7 +693,8 @@ export class VirtualDrivers {
       if (reason === "Sitzungswechsel" && !this.needsRecovery) this.reason = "";
       return;
     }
-    if (resume && (r.sent || this.vehicleError?.session === r.session) && !r.waiting && !this.log.active) {
+    if (resume && !this.log.active && (r.waiting ? r.requiresLights :
+        r.sent || this.vehicleError?.session === r.session)) {
       this.interrupted = {
         stoppedAt: this.clock(),
         session: r.session,
@@ -741,6 +766,7 @@ export class VirtualDrivers {
     const now = this.clock(),
       gap = now - this.at;
     this.at = now;
+    const complete = this.observeLights(status.start, gap);
     if (
       this.pendingBrakes.size &&
       !this.releaseFailed &&
@@ -777,25 +803,33 @@ export class VirtualDrivers {
         });
     }
     if (this.interrupted && this.s?.sessionStatus === "active") {
-      if (status.start >= 1 && status.start <= 6)
-        this.interrupted.sawLights = true;
+      // Cancelling the waiting grid with ESC must never launch a car.
+      if (status.start === 1) this.interrupted.sawLights = true;
+      if (status.start >= 2) this.interrupted.sawLights = false;
       if (this.interrupted.sawLights && status.start === 0)
         this.stopDrive("Startampel beendet · erneut freigeben");
     }
     const r = this.run;
     if (!r || !this.guard()) return;
     if (!r.waiting && gap > 600) return this.stop("CU-Lücke");
-    if (r.automatic && r.waiting) {
-      if (status.start === 1) r.created = now;
-      if (status.start === 7) r.green = true;
-      if (status.start === 0 && !r.green)
-        return this.stop("Startampel abgebrochen");
+    if (r.waiting && status.start >= 1 && status.start <= 7) {
+      r.requiresLights = true;
+      r.green = false;
+      r.created = now;
+      return;
     }
     if (status.start !== 0) {
-      if (r.waiting && status.start >= 1 && status.start <= 7) return;
       if (status.start === 1 && !r.waiting)
         return this.interrupt("CU-Stopp · nächste Startampel abwarten");
+      if (status.start === 8 || status.start === 9) {
+        r.requiresLights = true;
+        return this.interrupt("CU-Abbruch · nächste vollständige Startampel abwarten");
+      }
       return this.stop("CU-Stopp · erneut freigeben");
+    }
+    if (r.waiting && r.requiresLights && !r.green) {
+      if (!complete) return this.interrupt("Start abgebrochen · nächste vollständige Startampel abwarten");
+      r.green = true;
     }
     if (this.pendingBrakes.size || this.releasing || this.releaseFailed) return;
     if (!this.s.sessionConfig?.startedAt) {
