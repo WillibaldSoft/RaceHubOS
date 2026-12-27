@@ -29,6 +29,7 @@ function setup(frames) {
   };
   return {
     sync,
+    cu,
     sent,
     events,
     trace,
@@ -128,4 +129,82 @@ test("Abgebrochenes USB-Telegramm verschluckt die neutrale C-Antwort nicht", asy
   await assert.rejects(cu.poll(20, true), { code: "CU_RESPONSE_TIMEOUT" });
   await cu.controllerFrame("C000000000000", () => true);
   assert.equal(cu.serial.buffer.length, 0);
+});
+
+import { ConnectionStats } from "../source/packages/backend/src/services/raceSafety.js";
+function regular(frames) {
+  const x = setup(frames);
+  x.sync.bots.active = false;
+  x.sync.desk = {health:new ConnectionStats()};
+  x.sync.sessionService = {activeSessionId:null};
+  return {...x, health:x.sync.desk.health, read:()=>x.sync.pollRegular(x.cu,()=>true)};
+}
+test("USB im Leerlauf und in allen Sitzungen zählt jeden Versuch und jede Erholung", async()=>{
+  for (const phase of [null,"practice","qualifying","race","balancing"]) {
+    const {sync,read,sent,health,events}=regular([bad,good,bad,good]);
+    sync.sessionService.activeSessionId=phase;
+    assert.equal((await read()).type,"status");
+    assert.equal(await read(),undefined);
+    assert.equal(health.streak,1);
+    assert.equal((await read()).type,"status");
+    assert.equal(health.checksums,2);
+    assert.equal(health.samples,4);
+    assert.equal(health.retrySuccess,1);
+    assert.equal(health.recovered,2);
+    assert.equal(health.history.length,2);
+    assert.equal(events.length,2);
+    assert.deepEqual(sent,["?","?","?","?"]);
+  }
+});
+test("Keine erneute Abfrage bei defekter Zeitmessung, Wechsel, Diagnose oder Chaos",async()=>{
+  for(const mode of ["timer","disconnect","session","chaos","diagnosis","stale","bot"]){
+    const {sync,cu,sent}=regular([mode==="timer"?"?10000324915":bad]);
+    const poll=cu.poll.bind(cu);
+    cu.poll=async(...args)=>{
+      const result=await poll(...args);
+      if(mode==="disconnect")cu.connected=false;
+      if(mode==="session")sync.sessionService.activeSessionId="new";
+      if(mode==="bot")sync.bots.active=true;
+      return result;
+    };
+    if(mode==="chaos")sync.chaos={monitor:{signal:{}}};
+    if(mode==="diagnosis")sync.virtualController={active:true,pitTest:true};
+    await sync.pollRegular(cu,()=>mode!=="stale");
+    assert.equal(sent.length,1,mode);
+  }
+});
+test("Zeitüberschreitungen begrenzen, Zeitmessung einmal verarbeiten, erst bei Status erholt",async()=>{
+  const {sync,cu,read,health}=regular([]);
+  const times=[];
+  cu.poll=async(ms,strict)=>{
+    times.push(ms);
+    assert.equal(strict,true);
+    if(times.length<3)throw Object.assign(Error(),{code:"CU_RESPONSE_TIMEOUT"});
+    return {type:times.length===3?"timer":"status"};
+  };
+  await assert.rejects(read(),{code:"CU_RESPONSE_TIMEOUT"});
+  assert.equal(health.timeouts,2);
+  assert.equal(health.streak,2);
+  await read();
+  assert.equal(health.recovered,0);
+  await read();
+  assert.equal(health.recovered,1);
+  assert.equal(health.retrySuccess,0);
+  assert.deepEqual(times,[250,150,250,250]);
+  assert.ok(health.recoveredAt>=health.errorAt);
+  cu.transport={};
+  cu.poll=async ms=>assert.equal(ms,undefined);
+  await read();
+});
+test("10000 USB-Zyklen mit Statusfehlern, begrenzter Historie und ohne Stellbefehle",async()=>{
+ const frames=Array.from({length:10000},(_,i)=>i%100===0?[bad,good]:[good]).flat();
+ const {sync,read,sent,health}=regular(frames);
+ for(let i=0;i<10000;i++){
+   if(i%100===0)sync.lastStatusRetry=-Infinity;
+   await read();
+ }
+ assert.equal(health.samples,10100);
+ assert.equal(health.recovered,100);
+ assert.equal(health.history.length,30);
+ assert(sent.every(v=>v==="?"));
 });

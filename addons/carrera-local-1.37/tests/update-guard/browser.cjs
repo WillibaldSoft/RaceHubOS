@@ -456,7 +456,17 @@ async function api(q) {
   await p.reload();
   await p.locator("details#chaos[open]").waitFor();
   await p.locator("#chaos > summary").click();
+  await p.route("**/api/rennzentrale/live",async route=>{
+    const response=await route.fetch();
+    const json=await response.json();
+    Object.assign(json.health,{streak:2,timeouts:2,history:[{at:Date.now(),reason:"CU-Zeitüberschreitung",ms:250}]});
+    await route.fulfill({json});
+  });
   await p.goto(process.env.GUARD_BASE_URL+"/rennzentrale");
+  await p.getByText(/2 fehlgeschlagene Abfragen/).waitFor({timeout:6000});
+  await p.getByText("CU-Diagnose und Fehlerverlauf",{exact:true}).click();
+  await p.getByText(/CU-Zeitüberschreitung · 250 ms/).waitFor();
+  await p.unroute("**/api/rennzentrale/live");
   await p.getByRole("button",{name:"Strategie",exact:true}).click();
   await p.getByLabel("Reifenverschleiß",{exact:true}).check();
   await p.getByRole("button",{name:"Strategie speichern"}).click();

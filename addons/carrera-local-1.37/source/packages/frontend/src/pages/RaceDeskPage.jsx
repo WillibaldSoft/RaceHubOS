@@ -291,17 +291,29 @@ function Live({ live: l }) {
           </span>
           <span>
             {h.samples} Abfragen · {h.failures} Fehler · {h.recovered}{" "}
-            wiederhergestellt
+            Störungen behoben
           </span>
           <span>
             {h.last ?? "–"} ms · Spitze {h.high} ms
           </span>
         </div>
+        {h.streak >= 2 && <p role="alert" className="font-bold text-red-600">
+          {h.streak} fehlgeschlagene Abfragen ohne gültigen Status · CU und USB prüfen
+        </p>}
         {h.errorAt && (
           <p>
-            {date(h.errorAt)} · {h.error}
+            Letzter Fehler · {date(h.errorAt)} · {h.error}
           </p>
         )}
+        {h.recoveredAt && <p>Letzte Wiederherstellung · {date(h.recoveredAt)}</p>}
+        <details>
+          <summary className="cursor-pointer">CU-Diagnose und Fehlerverlauf</summary>
+          <p>Seit {date(h.since)} · {h.timeouts} Zeitüberschreitungen · {h.checksums} Prüfsummenfehler · {h.invalid} ungültige Antworten · {h.errors} Abfragefehler</p>
+          <p>Längste Fehlerfolge · {h.longest} · {h.retries} Wiederholungen · {h.retrySuccess} direkt erfolgreich. Ein gültiger Status beendet eine Störung, auch nach mehreren Fehlern.</p>
+          <ol>{h.history?.map((row,i) => <li key={row.at+"-"+i}>
+            {date(row.at)} · {row.reason} · {row.ms} ms{row.retry ? " · Wiederholung" : ""}
+          </li>)}</ol>
+        </details>
         {l.session && (
           <>
             <div className="flex flex-wrap gap-2">

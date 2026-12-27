@@ -285,26 +285,66 @@ export class SyncService {
       : this.pollInterval;
   }
 
+  async readPoll(source, valid, ms, strict, retry = false, stats) {
+    const start = performance.now();
+    if (stats) stats.polls++;
+    let reply, reason;
+    try {
+      reply = await source.poll(ms, strict);
+      if (!reply) {
+        if (stats) stats.invalid++;
+        const detail = source.lastParseError || "";
+        reason = detail.startsWith("Checksum error:") ? "Prüfsummenfehler"
+          : detail.includes("Statuslänge") ? "Ungültige USB-Statuslänge"
+          : "Ungültige CU-Antwort";
+      }
+      return reply;
+    } catch (error) {
+      const timeout = error.code === "CU_RESPONSE_TIMEOUT";
+      if (stats) stats[timeout ? "timeouts" : "errors"]++;
+      reason = timeout ? "CU-Zeitüberschreitung" : "USB-Abfrage fehlgeschlagen";
+      throw error;
+    } finally {
+      if (valid()) this.desk?.health?.record(start, reply, reason, performance.now(), retry);
+    }
+  }
+
+  async pollRegular(source, valid) {
+    const vc = this.virtualController;
+    // Manual gas pulses retain their immediate abort on the first failure.
+    if (vc?.active) return this.readPoll(source, valid, vc.pitTest ? 220 : 125, !!vc.pitTest);
+    if (!source.serial || source.transport !== source.serial)
+      return this.readPoll(source, valid);
+    const generation = source._connectionGeneration;
+    const session = this.sessionService?.activeSessionId;
+    let timeout;
+    try {
+      const reply = await this.readPoll(source, valid, 250, true);
+      if (reply || !source.retryableStatus) return reply;
+    } catch (error) {
+      if (error.code !== "CU_RESPONSE_TIMEOUT") throw error;
+      timeout = error;
+    }
+    const now = performance.now();
+    if (!valid() || !source.isConnected() || generation !== source._connectionGeneration ||
+        source.transport !== source.serial || session !== this.sessionService?.activeSessionId ||
+        this.bots?.active || this.virtualController?.active || this.chaos?.monitor?.signal ||
+        now - (this.lastStatusRetry ?? -Infinity) < 1000) {
+      if (timeout) throw timeout;
+      return;
+    }
+    this.lastStatusRetry = now;
+    // A new read can deliver a real lap event. It is processed exactly once.
+    return this.readPoll(source, valid, 150, true, true);
+  }
+
   async pollDrivers(source, valid) {
     const bots = this.bots, run = bots.run;
     const generation = source._connectionGeneration;
     const stats = run && (run.usbStats ??= {
       polls: 0, timeouts: 0, invalid: 0, retries: 0, recovered: 0, errors: 0,
     });
-    const read = async ms => {
-      if (stats) stats.polls++;
-      try {
-        const reply = await source.poll(ms, true);
-        if (!reply && stats) stats.invalid++;
-        return reply;
-      } catch (error) {
-        if (stats) {
-          if (error.code === "CU_RESPONSE_TIMEOUT") stats.timeouts++;
-          else stats.errors++;
-        }
-        throw error;
-      }
-    };
+    const read = (ms, retry = false) => this.readPoll(source, valid, ms, true, retry, stats);
     let first, timeout;
     try {
       first = await read(200);
@@ -327,8 +367,8 @@ export class SyncService {
     this.lastStatusRetry = now;
     // One fresh read only. Never replay a throttle, timer or button command.
     stats.retries++;
-    const next = await read(125);
-    if (valid() && next?.type === "status") { stats.recovered++; if(this.desk)this.desk.health.recovered++; }
+    const next = await read(125, true);
+    if (valid() && next?.type === "status") stats.recovered++;
     if (valid()) bots.log?.poll(next, source);
     return next?.type === "status" ? next : undefined;
   }
@@ -346,7 +386,6 @@ export class SyncService {
       this.pollTimer = null;
       if (!valid()) return;
       let result;
-      const started=performance.now();
       try {
         // A previous generation may still be waiting for a BLE response.
         if (this._pollInFlight) await this._pollInFlight.catch(() => {});
@@ -354,10 +393,7 @@ export class SyncService {
         if (source.poll && source.isConnected?.()) {
           const request = Promise.resolve().then(async () => {
             const driving = this.bots?.active;
-            const reply = driving ? await this.pollDrivers(source, valid) : this.virtualController?.active
-              ? await source.poll(this.virtualController.pitTest ? 220 : 125, !!this.virtualController.pitTest)
-              : await source.poll();
-            if(valid())this.desk?.health.record(started,reply);
+            const reply = driving ? await this.pollDrivers(source, valid) : await this.pollRegular(source, valid);
             if (!driving && valid()) this.bots?.log?.poll(reply, source);
             if (!reply && valid()) this.bots?.stop("Ungültige CU-Antwort");
             if (!reply && valid())
@@ -375,7 +411,6 @@ export class SyncService {
           }
         }
       } catch (error) {
-        if(valid())this.desk?.health.record(started,null,error.code==="CU_RESPONSE_TIMEOUT"?"CU-Zeitüberschreitung":"USB-Abfrage fehlgeschlagen");
         if(valid())await this.bots?.stop(error.code === "CU_RESPONSE_TIMEOUT" ? "USB-Zeitüberschreitung" : "USB-Abfrage fehlgeschlagen");
         if (valid())
           this.virtualController?.cancel(
