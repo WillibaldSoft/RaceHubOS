@@ -78,6 +78,7 @@ function Options({ value, change }) {
       <div className={grid}>
         <section className={card}>
           <h3 className="font-bold">Boxengasse</h3>
+          <p>Bei bestätigter Einfahrt gilt auch beim Tanken höchstens Stufe 4 für Handregler und Gas 4 für virtuelle Fahrer. Niedrigere Limits bleiben erhalten.</p>
           <div className={grid}>
             {num("Tankplätze", "places", 1, 2)}
             {num("Pflichtstopps · 0 = aus", "stops", 0, 10)}

@@ -143,12 +143,22 @@ export class RaceEvents {
     return c && this.duel?.id === id && this.duel.steps && this.session === this.s.activeSessionId
       ? Math.max(1, c.base - this.duel.steps) : null;
   }
+  pitLimit(id) {
+    const status = this.sync.cuStatus;
+    if (!["practice", "qualif", "race"].includes(this.s?.currentPhase)) return null;
+    // A missing sample is not an exit. Hold an existing limit until a clear reading.
+    const known = (status?.mode & 4) && typeof status.pit?.[id] === "boolean" && !status.pitUncertain?.[id];
+    if (!(known ? status.pit[id] : this.cars.get(id)?.pitHeld)) return null;
+    const d = this.s.sessionDrivers.find(driver => driver.controller === id);
+    if (!d?.driverId || (this.sync.bots?.profiles?.get(d.driverId)?.mode ?? "human") !== "human") return null;
+    return 4;
+  }
   cap(id,value){
     const c=this.cars.get(id);
     const base=c?.base??this.sync.chaos?.cars.get(id)?.original??value;
     const restricted=c&&this.session===this.s.activeSessionId&&(c.fault||(this.raining&&!c.wet));
     return speedLimit(value,restricted?Math.max(1,Math.floor(base*this.rules.percent/100)):null,
-      this.sync.desk?.limit(id,base), c?.external, this.duelLimit(id));
+      this.sync.desk?.limit(id,base), c?.external, this.duelLimit(id), this.pitLimit(id));
   }
   options(c) {
     const keys = [];
@@ -210,6 +220,7 @@ export class RaceEvents {
       remaining: c.task ? Math.ceil(this.duration(c.task) - c.ms / 1000) : null,
       limit,
       base: c.base,
+      pitLimit: this.pitLimit(id) != null,
       duel: limit < c.base && limit === this.duelLimit(id),
       error: c.error || false,
       pending: !!c.pending,
@@ -244,7 +255,7 @@ export class RaceEvents {
     if (this.session && (!s?.activeSessionId || !s.isActive() || this.session !== s.activeSessionId))
       this.reset();
     if (
-      !this.managed ||
+      (!this.managed && !status.pit?.some((bit,id) => bit && this.pitLimit(id))) ||
       !s?.activeSessionId ||
       !s.isActive() ||
       !s.sessionConfig?.startedAt ||
@@ -298,7 +309,7 @@ export class RaceEvents {
       let c = this.cars.get(id);
       const chaos = this.sync.chaos?.cars.get(id);
       if (!c) {
-        if (this.ended&&!this.sync.desk?.options.safety) continue;
+        if (this.ended && !this.sync.desk?.options.safety && !this.pitLimit(id)) continue;
         const base = chaos?.original ?? cu.speedLevels?.get(id);
         if ((!sensors&&!this.sync.desk?.options.safety && this.duel?.id !== id) || !Number.isInteger(base) || base < 1 || base > 10)
           continue;
@@ -320,6 +331,7 @@ export class RaceEvents {
         const worn=vehicle&&this.sync.desk.options.wear&&this.sync.desk.life(vehicle)<=12;
         c.task=c.fault||(this.raining!==c.wet||worn?this.raining?"wet":this.sync.desk.options.wear?"medium":"dry":null);
       }
+      c.pitHeld = this.pitLimit(id) != null;
       c.pit = sensors && status.pit[id] === true && !status.pitUncertain?.[id];
       if (c.task && !this.options(c).includes(c.task)) {
         c.task = null;

@@ -187,7 +187,7 @@ test("Automatische Zusatzarbeit ohne erzwungenen Tankanstieg", () => {
   f(9000, true);
   assert.equal(c.gas, 0);
   f(11000, false);
-  assert.equal(c.gas, 6);
+  assert.equal(c.gas, 4);
 });
 test("Werkstatt, Auswertung und Wertung nach Rennende", async () => {
   const { desk, lap, tick } = fixture({ ranking: true });
@@ -287,4 +287,21 @@ test("Handregler erst nach bestätigtem Zeitverlust bei Maximaltempo reduzieren"
   car.raceStep=3;
   await f.lap();
   assert.deepEqual(f.writes,[[0,9],[0,10]]);
+});
+test("Normales Tanken begrenzt beide Handregler unabhängig und stellt jedes Profil wieder her",async()=>{
+  for (const phase of ["race","practice","qualif"]) {
+    const {s,status,tick,writes}=fixture({duel:false});
+    s.currentPhase=phase;
+    status.pit=[true,true];status.pitUncertain=[true,true];
+    await tick();assert.deepEqual(writes,[]);
+    status.pitUncertain=[];
+    await tick(4);
+    assert.deepEqual(writes,[[0,4],[1,4]]);
+    status.mode=1;await tick(2);assert.equal(writes.length,2);status.mode=5;
+    status.pit[1]=false;
+    await tick();
+    status.pit[0]=false;
+    await tick();
+    assert.deepEqual(writes,[[0,4],[1,4],[1,8],[0,10]]);
+  }
 });

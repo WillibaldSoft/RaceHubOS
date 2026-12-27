@@ -2,7 +2,7 @@ export const soundKinds = {
   crowd: 'Zuschauer und Tribünenjubel',
   applause: 'Applaus an der Strecke',
   engine: 'Motoren und Vorbeifahrten',
-  pit: 'Schlagschrauber bei Reparatur und Tanken',
+  pit: 'Schlagschrauber beim Tanken',
 }
 export function normalizeRaceSounds(value) {
   const v = value && typeof value === 'object' ? value : {}

@@ -175,7 +175,7 @@ export function EventBoard({ session, entries = [] }) {
         ? job(c) + " · noch " + c.remaining + " s · stehen bleiben"
         : c.task
           ? job(c) + " vorgemerkt · Box anfahren"
-          : c.fault || (c.duel ? "Duell · Tempo "+c.limit+"/"+c.base : "Reifen prüfen");
+          : c.fault || (c.pitLimit ? "Boxengasse · Stufe "+c.limit : c.duel ? "Duell · Tempo "+c.limit+"/"+c.base : "Reifen prüfen");
   async function send(action, body = {}) {
     if (
       busy ||

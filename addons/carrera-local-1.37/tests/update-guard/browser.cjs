@@ -487,17 +487,16 @@ async function api(q) {
   const announcements=await handset.evaluate(()=>{
     const d={name:"Anna Test",controller:2,light:0,fuel:4,position:2,strategy:{radio:true,flag:"green"}};
     const send=(change)=>{Object.assign(d,change);window.raceRadio(structuredClone(d))};
-    const due={state:"due",overdue:0,violations:0,seconds:2,limit:9};
+    const due={state:"due",overdue:0,limit:9};
     send({});window.calls=[];
     send({fuel:3});send({pit:true,fuel:4});send({fuel:7});send({fuel:15});send({pit:false});
     send({light:1,pitPenalty:due});send({light:0});
     send({pitPenalty:{...due,overdue:1,limit:6},fuel:2});
-    send({pit:true,pitPenalty:{...due,state:"repair"}});
-    send({pitPenalty:{...due,state:"invalid",violations:1},fuel:3});
-    send({pitPenalty:{...due,state:"ready",violations:1}});
+    send({pit:true,pitPenalty:{...due,state:"passing"}});
+    send({pit:false,pitPenalty:null});
     return window.calls;
   });
-  assert.match(announcements.join("|"),/Tankreserve.*Tankvorgang läuft.*Tank voll.*Tanken beendet.*Bahn gestoppt.*Chaos-Boxenstopp.*Stufe 6.*Reparatur läuft.*ungültig.*Ohne Tanken ausfahren/);
+  assert.match(announcements.join("|"),/Tankreserve.*Tankvorgang läuft.*Tank voll.*Tanken beendet.*Bahn gestoppt.*durch die Box fahren.*Stufe 6.*Weiterfahren.*Chaos-Strafe aufgehoben/);
   assert.equal(announcements.filter(a=>a.includes("Tankvorgang läuft")).length,1);
   assert(!announcements.slice(5).some(a=>a.includes("Jetzt tanken")));
   await handset.locator('#radio summary').tap();
@@ -826,7 +825,8 @@ async function api(q) {
   const modeSelect=p.getByLabel("Freigabe der Originalgeschwindigkeit");
   await modeSelect.selectOption("pit");
   await p.getByText(/60 %, 40 % und 30 %/).waitFor();
-  await p.getByText(/Steigt der Tankstand vor der Ausfahrt/).waitFor();
+  await p.getByText(/Einmal durch die Box fahren/).waitFor();
+  assert.equal(await p.getByLabel("Zusatzstrafe bei Übertragung").count(),0);
   await modeSelect.selectOption("lap");
   const extra=p.getByLabel("Zusatzstrafe bei Übertragung");
   const showButton=p.getByLabel("Schalter für Zusatzstrafe während der Chaos-Pause anzeigen");

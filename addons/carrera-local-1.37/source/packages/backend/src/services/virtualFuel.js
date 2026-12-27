@@ -5,32 +5,31 @@ export function fuelRoute(
   c,
   status,
   now,
-  { ring, penalty, occupied, service = false, repair = null },
+  { ring, penalty, occupied, service = false, driveThrough = false },
 ) {
   const cfg = c.cfg,
     fuel = status.fuel?.[c.id],
     pit = status.pit?.[c.id];
-  const repairing = !!repair || !!c.tank?.repair;
-  if (!ring || (!cfg.autoFuel && !repairing) || c.testLines != null) return;
+  const passing = driveThrough || c.tank?.driveThrough;
+  if (!ring || (!cfg.autoFuel && !passing) || c.testLines != null) return;
+  if (driveThrough && c.tank && !c.tank.driveThrough) c.tank = null;
   if (
-    repairing &&
+    passing &&
     (!(status.mode & 4) ||
       typeof pit !== "boolean" ||
-      (status.pitUncertain?.[c.id] && c.tank?.phase === "fill"))
-  )
-    return "Boxensignal für Chaos-Reparatur fehlt";
-  if (repairing && status.pitUncertain?.[c.id]) {
+      status.pitUncertain?.[c.id])
+  ) {
+    c.gas = Math.min(c.gas, 4);
     c.lane = false;
     return;
   }
-  if (repair && c.tank && !c.tank.repair) c.tank = null;
   const valid =
     (status.mode & 5) === 5 &&
     Number.isInteger(fuel) &&
     fuel >= 0 &&
     fuel <= 15 &&
     typeof pit === "boolean";
-  if (!repairing && (!valid || penalty)) {
+  if (!passing && (!valid || penalty)) {
     if (c.tank?.phase === "fill") return "Tankstopp unterbrochen";
     c.tank = null;
     return;
@@ -49,46 +48,45 @@ export function fuelRoute(
     return;
   }
   if (!c.tank) {
-    if (!repair && ((!service && fuel > cfg.fuelAt) || pit || occupied)) return;
-    if (repair && occupied && !pit) return;
+    if (!driveThrough && ((!service && fuel > cfg.fuelAt) || pit || occupied))
+      return;
+    if (driveThrough && occupied && !pit) return;
     c.tank = {
       phase: "route",
       at: now,
       serviceOnly: service && fuel > cfg.fuelAt,
     };
-    if (repair) c.tank.repair = true;
+    if (driveThrough) c.tank.driveThrough = true;
   }
   const t = c.tank;
   c.dirty = true;
   c.lane = true;
   if (t.phase === "route") {
-    c.zone = repair
-      ? "Chaos-Reparatur · alle Weichen"
+    c.zone = driveThrough
+      ? "Boxendurchfahrt · Anfahrt"
       : "Tankbedarf · alle Weichen";
     // Keep the car aligned with the pit switch diode after the split.
     if (c.sector === 2) c.gas = Math.min(c.gas, 7);
     if (now - t.at > 45000) return "Keine bestätigte Boxeneinfahrt";
     if (!pit) return;
-    Object.assign(t, {
-      phase: "fill",
-      entered: now,
-      start: fuel,
-      high: fuel,
-      progress: now,
-    });
+    if (t.driveThrough) t.phase = "passing";
+    else
+      Object.assign(t, {
+        phase: "fill",
+        entered: now,
+        start: fuel,
+        high: fuel,
+        progress: now,
+      });
   }
-  if (t.repair && t.phase === "fill") {
-    c.gas = 0;
+  if (t.phase === "passing") {
     c.lane = false;
-    c.zone = "Chaos-Reparatur · Tanksperre";
-    if (!pit || !repair) return "Boxensignal bei Chaos-Reparatur verloren";
-    if (now - t.entered > repair.seconds * 1000 + 5000 && !repair.ready)
-      return "Chaos-Reparatur ohne Bestätigung";
-    if (!repair.ready && !repair.refuelled) return;
-    // A fuel increase voids this visit. Leave and retry on the next entry.
+    c.gas = Math.min(c.gas, 4);
+    c.zone = "Boxendurchfahrt · Gas 4";
+    if (pit) return;
+    if (c.sector === 2) c.pitSplit = c.last;
     t.phase = "exit";
     t.exit = now;
-    if (c.sector === 2) c.pitSplit = c.last;
   }
   if (t.phase === "fill") {
     c.gas = 0;
@@ -114,7 +112,7 @@ export function fuelRoute(
   }
   if (t.phase === "exit") {
     c.lane = false;
-    c.gas = Math.min(6, cfg.curve);
+    c.gas = Math.min(pit ? 4 : 6, cfg.curve);
     c.zone = "Boxenausfahrt";
     if (now - t.exit > 5000 && pit) return "Boxenausfahrt prüfen";
     if (!pit && now - t.exit >= 1200) c.tank = null;

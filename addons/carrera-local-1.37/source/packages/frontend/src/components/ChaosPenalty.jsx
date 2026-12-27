@@ -32,10 +32,7 @@ export function DriverPenalty({ controller, compact = false }) {
       text = compact
         ? laps + " Rd."
         : laps + (laps === 1 ? " Strafrunde" : " Strafrunden");
-    } else if (compact && penalty.remainingSeconds != null) {
-      text =
-        (penalty.repairing ? "" : "PIT ") + penalty.remainingSeconds + " s";
-    }
+    } else if (compact && penalty.pitPenalty) text = "Boxendurchfahrt";
   }
   return (
     <span
@@ -87,7 +84,9 @@ export function ChaosControl() {
         if (e.key === " ") e.stopPropagation();
       }}
     >
-      {chaosChoice && chaosWarning?.message && <p className="font-semibold text-amber-300">{chaosWarning.message}</p>}
+      {chaosChoice && chaosWarning?.message && (
+        <p className="font-semibold text-amber-300">{chaosWarning.message}</p>
+      )}
       {chaosChoice ? (
         <>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
@@ -105,32 +104,41 @@ export function ChaosControl() {
                   " " +
                   chaosChoice.unit}
             </span>
-            <button type="button" disabled={busy || !connected}
+            <button
+              type="button"
+              disabled={busy || !connected}
               aria-pressed={chaosChoice.assigned == null}
-              onClick={() => update("/assign", {controller: null})}
-              className={"rounded-lg border px-3 py-2 font-bold " +
-                (chaosChoice.assigned == null ? "bg-emerald-700 border-emerald-300" : "bg-zinc-800 border-zinc-400")}>
+              onClick={() => update("/assign", { controller: null })}
+              className={
+                "rounded-lg border px-3 py-2 font-bold " +
+                (chaosChoice.assigned == null
+                  ? "bg-emerald-700 border-emerald-300"
+                  : "bg-zinc-800 border-zinc-400")
+              }
+            >
               Keiner · keine Strafe
             </button>
-            {chaosChoice.showExtraButton && chaosChoice.trigger != null && chaosChoice.assigned != null && (
-              <button
-                type="button"
-                disabled={busy || !connected}
-                aria-pressed={chaosChoice.extraEnabled}
-                title="Nur für diese Unterbrechung und bei Übertragung auf einen anderen Fahrer"
-                onClick={() =>
-                  update("/extra", { enabled: !chaosChoice.extraEnabled })
-                }
-                className={
-                  "rounded-lg border px-3 py-2 font-bold disabled:opacity-60 " +
-                  (chaosChoice.extraEnabled
-                    ? "bg-amber-300 border-amber-300 text-zinc-950"
-                    : "bg-zinc-800 border-zinc-400 text-white")
-                }
-              >
-                Zusatzstrafe {chaosChoice.extraEnabled ? "AN" : "AUS"}
-              </button>
-            )}
+            {chaosChoice.showExtraButton &&
+              chaosChoice.trigger != null &&
+              chaosChoice.assigned != null && (
+                <button
+                  type="button"
+                  disabled={busy || !connected}
+                  aria-pressed={chaosChoice.extraEnabled}
+                  title="Nur für diese Unterbrechung und bei Übertragung auf einen anderen Fahrer"
+                  onClick={() =>
+                    update("/extra", { enabled: !chaosChoice.extraEnabled })
+                  }
+                  className={
+                    "rounded-lg border px-3 py-2 font-bold disabled:opacity-60 " +
+                    (chaosChoice.extraEnabled
+                      ? "bg-amber-300 border-amber-300 text-zinc-950"
+                      : "bg-zinc-800 border-zinc-400 text-white")
+                  }
+                >
+                  Zusatzstrafe {chaosChoice.extraEnabled ? "AN" : "AUS"}
+                </button>
+              )}
           </div>
           <div
             className="grid gap-2"
@@ -161,7 +169,8 @@ export function ChaosControl() {
                   }
                 >
                   <span className="block truncate font-bold" title={d.name}>
-                    R{d.id + 1} · {d.name || "Regler " + (d.id + 1)}{d.virtual && " · virtuell"}
+                    R{d.id + 1} · {d.name || "Regler " + (d.id + 1)}
+                    {d.virtual && " · virtuell"}
                   </span>
                   <span className="block text-xs">
                     {trigger
@@ -316,7 +325,7 @@ export function ChaosSettings() {
             >
               <option value="off">Für alle Fahrmodi ausgeschaltet</option>
               <option value="lap">Nach vollständigen Runden</option>
-              <option value="pit">Nach Reparatur in der Boxengasse</option>
+              <option value="pit">Nach einer Boxendurchfahrt</option>
             </select>
           </label>
           {rules.mode !== "off" && (
@@ -372,112 +381,95 @@ export function ChaosSettings() {
                 </>
               ) : (
                 <>
+                  <p>
+                    Einmal durch die Box fahren. Kein Halt und keine
+                    Weichentaste zur Bestätigung nötig. Ab erkannter Einfahrt
+                    gilt für Handregler höchstens CU-Stufe 4, für virtuelle
+                    Fahrer Gas 4. Nach der Ausfahrt wird die Strafe aufgehoben.
+                  </p>
+                  <p>
+                    Ab der ersten Zieldurchfahrt zählen volle Runden ohne
+                    Durchfahrt. Nach 1, 2 und 3 Runden gelten höchstens 60 %, 40
+                    % und 30 % des Originaltempos. Niedrigere Grenzen bleiben
+                    bestehen.
+                  </p>
                   {number(
-                    "repairSeconds",
-                    "Reparaturdauer in Sekunden (1–600)",
-                    1,
-                    600,
+                    "minLapMs",
+                    "Mindestzeit pro Runde in ms (0–600000)",
+                    0,
+                    600000,
                   )}
-                  <p>
-                    Reparatur automatisch bei Einfahrt. Weichentaste loslassen.
-                    Steigt der Tankstand vor der Ausfahrt, zählt der Stopp nicht.
-                    Die CU kann die Taste nicht einzeln sperren. Erst beim nächsten Besuch tanken.
-                  </p>
-                  <p>
-                    Ab der ersten Zieldurchfahrt zählen volle Runden ohne Reparatur.
-                    Nach 1, 2 und 3 Runden gelten höchstens 60 %, 40 % und 30 % des
-                    Originaltempos. Niedrigere Grenzen bleiben bestehen.
-                    Die Freigabe erfolgt nach Ablauf der Reparaturzeit bei der Ausfahrt.
-                  </p>
-                  {number("minLapMs", "Mindestzeit pro Runde in ms (0–600000)", 0, 600000)}
                   {!(cuStatus?.mode & 4) && (
                     <p className="text-amber-600">
-                      Aktuell fehlt das erforderliche Boxen- oder Tanksignal.
+                      Aktuell fehlt das erforderliche Boxensignal.
                     </p>
                   )}
                 </>
               )}
-              <fieldset className="space-y-2 rounded-lg border p-3">
-                <legend className="px-1 font-semibold">
-                  Übertragung auf den Unfallverursacher
-                </legend>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    className="size-4"
-                    checked={rules.extraEnabled}
-                    onChange={(e) => change("extraEnabled", e.target.checked)}
-                  />
-                  Zusatzstrafe bei Übertragung
-                </label>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    className="size-4"
-                    checked={rules.showExtraButton}
-                    onChange={(e) =>
-                      change("showExtraButton", e.target.checked)
-                    }
-                  />
-                  Schalter für Zusatzstrafe während der Chaos-Pause anzeigen
-                </label>
-                <p>
-                  Bei ausgeblendetem Schalter gilt für jede Übertragung die
-                  gespeicherte Einstellung. Die Fahrerwahl bleibt verfügbar.
-                </p>
-                {rules.extraEnabled ? (
-                  <>
-                    <label className="block">
-                      Höhe der Zusatzstrafe
-                      <select
-                        className={field}
-                        value={rules.extraMode}
-                        onChange={(e) => change("extraMode", e.target.value)}
-                      >
-                        <option value="double">
-                          Normale Strafe verdoppeln
-                        </option>
-                        <option value="custom">
-                          Eigenen Zuschlag festlegen
-                        </option>
-                      </select>
-                    </label>
-                    {rules.extraMode === "custom" &&
-                      (rules.mode === "pit"
-                        ? number(
-                            "extraSeconds",
-                            "Zusätzliche Sekunden (1–600)",
-                            1,
-                            600,
-                          )
-                        : number(
-                            "extraLaps",
-                            "Zusätzliche Runden (1–20)",
-                            1,
-                            20,
-                          ))}
-                    <p>
-                      {rules.mode === "pit"
-                        ? Number(rules.repairSeconds) +
-                          (rules.extraMode === "double"
-                            ? Number(rules.repairSeconds)
-                            : Number(rules.extraSeconds)) +
-                          " s Reparaturzeit insgesamt"
-                        : Number(rules.laps) +
+              {rules.mode === "lap" && (
+                <fieldset className="space-y-2 rounded-lg border p-3">
+                  <legend className="px-1 font-semibold">
+                    Übertragung auf den Unfallverursacher
+                  </legend>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="size-4"
+                      checked={rules.extraEnabled}
+                      onChange={(e) => change("extraEnabled", e.target.checked)}
+                    />
+                    Zusatzstrafe bei Übertragung
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="size-4"
+                      checked={rules.showExtraButton}
+                      onChange={(e) =>
+                        change("showExtraButton", e.target.checked)
+                      }
+                    />
+                    Schalter für Zusatzstrafe während der Chaos-Pause anzeigen
+                  </label>
+                  <p>
+                    Bei ausgeblendetem Schalter gilt für jede Übertragung die
+                    gespeicherte Einstellung. Die Fahrerwahl bleibt verfügbar.
+                  </p>
+                  {rules.extraEnabled ? (
+                    <>
+                      <label className="block">
+                        Höhe der Zusatzstrafe
+                        <select
+                          className={field}
+                          value={rules.extraMode}
+                          onChange={(e) => change("extraMode", e.target.value)}
+                        >
+                          <option value="double">
+                            Normale Strafe verdoppeln
+                          </option>
+                          <option value="custom">
+                            Eigenen Zuschlag festlegen
+                          </option>
+                        </select>
+                      </label>
+                      {rules.extraMode === "custom" &&
+                        number("extraLaps", "Zusätzliche Runden (1–20)", 1, 20)}
+                      <p>
+                        {Number(rules.laps) +
                           (rules.extraMode === "double"
                             ? Number(rules.laps)
-                            : Number(rules.extraLaps)) +
-                          " Strafrunden insgesamt"}{" "}
-                      bei Übertragung auf einen anderen Fahrer. Ohne erkannte
-                      Regler-ID gilt die normale Strafe.
+                            : Number(rules.extraLaps))}{" "}
+                        Strafrunden insgesamt bei Übertragung auf einen anderen
+                        Fahrer. Ohne erkannte Regler-ID gilt die normale Strafe.
+                      </p>
+                    </>
+                  ) : (
+                    <p>
+                      Die normale Strafe kann ohne Zuschlag übertragen werden.
                     </p>
-                  </>
-                ) : (
-                  <p>
-                    Die normale Strafe kann ohne Zuschlag übertragen werden.
-                  </p>
-                )}
-              </fieldset>
+                  )}
+                </fieldset>
+              )}
               <fieldset className="space-y-2 rounded-lg border p-3">
                 <legend className="px-1 font-semibold">
                   Chaos-Überwachung

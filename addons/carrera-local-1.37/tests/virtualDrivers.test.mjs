@@ -553,7 +553,7 @@ test("Tankfahrt: alle Weichen, 01 zum Tanken, Ausfahrt erst nach Tankanstieg", a
   for (let i = 0; i < 12; i++) assert.equal(await step(4), "C;10000000000");
   assert.equal(await step(4, true), "C010000000000");
   assert.equal(await step(9, true), "C010000000000");
-  assert.equal(await step(14, true), "C600000000000");
+  assert.equal(await step(14, true), "C400000000000");
   for (let i = 0; i < 12; i++) assert.equal(await step(14), "C600000000000");
   assert.equal(await step(14), "C;00000000000");
   await b.stop("Test");
@@ -837,7 +837,7 @@ test("Fritz R2: nach bestätigtem Tanken ohne Zielkontakt an der Zwischenzeit sy
     await step(4, true);
     assert.equal(c.gas, 0);
     await step(14, true);
-    assert.equal(c.gas, 6);
+    assert.equal(c.gas, 4);
     for (let i = 0; i < 18; i++) await step(13, false, 500);
     assert.equal(c.tank, null);
     timer(next, 24000);
@@ -1178,7 +1178,7 @@ test("Zwei virtuelle Fahrer mit Tankbedarf wählen die Box nacheinander", async 
   assert(!b.cars.find((c) => c.id === 5).lane);
   fuel[0] = 14;
   await poll();
-  assert.equal(b.cars[0].gas, 6);
+  assert.equal(b.cars[0].gas, 4);
   assert(!b.cars.find((c) => c.id === 5).lane);
   pit[0] = false;
   for (let n = 0; n < 16; n++) await poll();
@@ -1354,7 +1354,7 @@ test("Fritz: Motorreparatur und Ausfahrt zählen getrennt von 20 Sekunden ohne S
     job.task=null;
     job.working=false;
     await step();
-    assert.equal(car.gas,6);
+    assert.equal(car.gas,4);
     sync.cuStatus.pit[0]=false;
     for(let i=0;i<45;i++)await step();
     assert(b.active);
@@ -1493,29 +1493,21 @@ test("Chaos-Stelle verwendet Unterbrechungszeit, übersteht Neustart und läuft 
     assert.equal(split[1].from,2800);
   } finally {await b.stop("Ende");}
 });
-test("Virtuelle Chaos-Reparatur auch ohne Tankautomatik, ohne Weichentaste, Ausfahrt nach Freigabe", async () => {
+test("Durchfahrt mit Gas 4 ohne Halten, auch wenn Tanken deaktiviert ist",async()=>{
   const {fuelRoute}=await import("../source/packages/backend/src/services/virtualFuel.js");
-  for (const retry of [false,true]) {
-    const c={cfg:{curve:10,autoFuel:false},id:0,gas:8,sector:2};
-    const repair={seconds:10},status={mode:5,pit:[false],fuel:[2]};
-    const route=t=>fuelRoute(c,status,t,{ring:true,repair,penalty:true});
-    route(0);
-    assert.equal(c.gas,7);assert(c.lane);
+  for (const autoFuel of [false,true]) {
+    const c={cfg:{curve:10,autoFuel,fuelAt:4},id:0,gas:8,sector:2};
+    const status={mode:5,pit:[false],fuel:[2]};
+    const route=t=>fuelRoute(c,status,t,{ring:true,driveThrough:true,penalty:true});
+    route(0);assert.equal(c.gas,7);assert(c.lane);
     status.pit[0]=true;
-    route(500);
-    assert.equal(c.gas,0);assert(!c.lane);
-    route(10200);
-    assert.equal(c.gas,0);assert(!c.lane);
-    if(retry) repair.refuelled=true; else repair.ready=true;
-    route(10600);
-    assert.equal(c.gas,6);assert(!c.lane);
+    route(500);assert.equal(c.gas,4);assert(!c.lane);
+    status.fuel[0]=3;route(700);assert.equal(c.gas,4);assert(!c.lane);
     status.pit[0]=false;
-    route(12000);
-    assert(!c.tank);
-    if(retry) {repair.refuelled=false;route(12200);assert(c.lane);}
+    route(800);assert.equal(c.gas,6);assert(!c.lane);
   }
 });
-test("Kompletter Chaos-Boxenstopp mit 25 Sekunden Reparatur und bestätigter Ausfahrt", async () => {
+test("Komplette Chaos-Durchfahrt ohne Gas 0 mit bestätigter Ausfahrt", async () => {
   const {ChaosPenalty,defaults:rules}=await import("../source/packages/backend/src/services/chaosPenalty.js");
   const {b,arm,tick,sync,sent}=setup();
   const s=sync.sessionService;
@@ -1550,14 +1542,13 @@ test("Kompletter Chaos-Boxenstopp mit 25 Sekunden Reparatur und bestätigter Aus
     assert.equal(b.view().cars[0].cautious,3);
     for(const n of [3,4,5,6,7,0])await step(n);
     assert.equal(sent.at(-1),"C810000000000");
-    for(let i=0;i<251;i++) {
+    for(let i=0;i<12;i++) {
       await step(0,true);
-      assert.equal(sent.at(-1),"C000000000000");
+      assert.equal(sent.at(-1),"C400000000000");
       assert(b.active);
     }
-    await step(0,true);
-    assert.equal(sent.at(-1),"C600000000000");
     await step(0,false);
+    assert.equal(sent.at(-1),"C600000000000");
     assert.equal(penalty.cars.size,0);
     assert.equal(sync.source.speedLevels.get(0),10);
   } finally {await b.stop("Ende");}

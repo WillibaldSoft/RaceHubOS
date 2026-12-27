@@ -121,7 +121,7 @@ export default function RaceSoundsSettings() {
         </div>
         <p className="text-xs text-muted-foreground">
           {tx(
-            'Der Schlagschrauber ertönt einmal beim Reparaturstart, auch bei vollem Tank. Beim normalen Tankstopp startet er mit dem ersten Tankanstieg. Die Häufigkeit regelt nur die übrigen Geräusche.'
+            'Der Schlagschrauber ertönt beim ersten Tankanstieg. Die Häufigkeit regelt nur die übrigen Geräusche.'
           )}
         </p>
         <div className="rounded-lg bg-muted/40 p-3 space-y-2">

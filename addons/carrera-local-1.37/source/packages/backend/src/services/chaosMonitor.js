@@ -63,10 +63,10 @@ export class ChaosMonitor {
       trigger: this.stop.trigger ?? null,
       assigned: this.stop.penalty?.id ?? null,
       duration: o.duration(),
-      showExtraButton: o.rules.showExtraButton,
-      extraEnabled: this.stop.extraEnabled,
+      showExtraButton: o.rules.mode === "lap" && o.rules.showExtraButton,
+      extraEnabled: o.rules.mode === "lap" && this.stop.extraEnabled,
       transferDuration: o.duration(this.stop.extraEnabled),
-      unit: o.rules.mode === "pit" ? "s" : "Rd.",
+      unit: o.rules.mode === "pit" ? "Durchfahrt" : "Rd.",
       drivers: Array.from({ length: 6 }, (_, id) => id)
         .filter((id) => o.sync.sessionService.getDriverByController(id))
         .map((id) => ({
@@ -94,8 +94,7 @@ export class ChaosMonitor {
       return false;
     // Recompute from the base rule. Never reassign a car or write to the CU.
     if (p.id !== stop.trigger) {
-      if (o.rules.mode === "pit") p.seconds = o.duration(enabled);
-      else p.left = o.duration(enabled);
+      p.left = o.duration(enabled);
     }
     stop.extraEnabled = enabled;
     stop.token = randomUUID();
@@ -151,7 +150,6 @@ export class ChaosMonitor {
     if (id !== null && !next) return false;
     if (old) {
       if (stop.previous && o.driver(old.id)) {
-        stop.previous.repair = null;
         o.cars.set(old.id, stop.previous);
       } else o.cars.delete(old.id);
     }

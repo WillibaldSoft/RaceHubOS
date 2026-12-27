@@ -178,7 +178,7 @@ const groups = [
 const aliases = new Map([
   [
     ChaosSettings,
-    "Chaos Auslöser Verursacher übertragen Notstopp Weichentaste Strafe Drosselung Strafzeit Reparaturzeit",
+    "Chaos Auslöser Verursacher übertragen Notstopp Weichentaste Strafe Drosselung Boxendurchfahrt Stufe 4",
   ],
   [
     DriverSettings,

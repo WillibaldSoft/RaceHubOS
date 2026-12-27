@@ -68,9 +68,9 @@ export class ChaosPenalty {
     this.monitor.clear();
     this.previous = null;
     for (const p of this.cars.values()) {
-      p.repair = null;
-      p.ready = false;
-      p.visitFuel = null;
+      p.visit = false;
+      p.limit = p.roadLimit ?? p.limit;
+      delete p.roadLimit;
       p.line = null;
       p.retry = true;
     }
@@ -184,14 +184,9 @@ export class ChaosPenalty {
     return true;
   }
   duration(withExtra = false) {
-    const r = this.rules,
-      pit = r.mode === "pit";
-    const base = pit ? r.repairSeconds : r.laps;
-    if (!withExtra) return base;
-    return (
-      base +
-      (r.extraMode === "double" ? base : pit ? r.extraSeconds : r.extraLaps)
-    );
+    const r = this.rules;
+    if (r.mode === "pit") return 1;
+    return r.laps + (withExtra ? (r.extraMode === "double" ? r.laps : r.extraLaps) : 0);
   }
   apply(id, withExtra = false) {
     const driver = this.driver(id),
@@ -215,19 +210,11 @@ export class ChaosPenalty {
         const p = {
           id,
           original,
-          limit: Math.min(limit, previous?.limit ?? limit),
+          limit: Math.min(limit, previous?.roadLimit ?? previous?.limit ?? limit),
           overdue: previous?.overdue ?? 0,
           lastLap: driver.totalLaps,
           line: previous?.line,
-          violations: previous?.violations ?? 0,
-          left:
-            this.rules.mode === "lap"
-              ? this.duration(withExtra)
-              : this.rules.laps,
-          seconds:
-            this.rules.mode === "pit"
-              ? this.duration(withExtra)
-              : this.rules.repairSeconds,
+          left: this.duration(withExtra),
           session: s.activeSessionId,
         };
         this.cars.set(id, p);
@@ -258,91 +245,48 @@ export class ChaosPenalty {
       }
       const green = status.start === 0;
       if (green && prev?.start !== 0) p.retry = true;
+      if (!p.release && this.rules.mode === "pit" && green) {
+        const pit = status.pit?.[id];
+        if (status.pitUncertain?.[id]) {
+          p.visit = false;
+          if (p.roadLimit != null) {
+            p.limit = p.roadLimit;
+            delete p.roadLimit;
+            p.retry = true;
+          }
+        } else if ((status.mode & 4) && typeof pit === "boolean") {
+          if (pit && !p.visit) {
+            p.visit = true;
+            // Virtual controllers use throttle 4 directly. Avoid double limiting.
+            if (!this.isVirtual(id) && p.limit > 4) {
+              p.roadLimit = p.limit;
+              p.limit = 4;
+              p.retry = true;
+              p.after = 0;
+            }
+          } else if (!pit && p.visit) {
+            p.visit = false;
+            this.release(id);
+            continue;
+          }
+        }
+      }
       if (green && p.retry && !p.busy && (!p.after || now >= p.after))
         this.write(p);
-      if (p.release || this.rules.mode !== "pit") continue;
-      if (status.pitUncertain?.[id]) {
-        p.ready = p.visit = p.refuelled = false;
-        p.repair = p.visitFuel = p.lastSample = null;
-        continue;
-      }
-      this.repairVisit(p, status, prev, now);
     }
-  }
-  // The CU owns refuelling. Validate the entire visit before restoring speed.
-  repairVisit(p, status, prev, now) {
-    const id = p.id,
-      pit = status.pit?.[id];
-    const previousSample = p.lastSample;
-    const continuous =
-      prev?.start === 0 && prev.mode & 4 && now - p.lastSample <= 1500;
-    p.lastSample = now;
-    if (
-      !continuous ||
-      status.start !== 0 ||
-      !(status.mode & 4) ||
-      typeof pit !== "boolean"
-    ) {
-      p.repair = null;
-      p.ready = false;
-    }
-    if (status.start !== 0 || !(status.mode & 4) || typeof pit !== "boolean")
-      return;
-    if (!pit && !p.visit) return;
-    if (pit) p.visit = true;
-    const valid = (v) => Number.isInteger(v) && v >= 0 && v <= 15;
-    const fuel = status.fuel?.[id],
-      before =
-        p.visitFuel ?? (prev?.mode & 1 && now - previousSample <= 1500 ? prev.fuel?.[id] : null);
-    if (!(status.mode & 1)) p.visitFuel = null;
-    else if (valid(fuel)) p.visitFuel = fuel;
-    if (
-      status.mode & 1 &&
-      valid(fuel) &&
-      valid(before) &&
-      fuel > before &&
-      !p.refuelled
-    ) {
-      p.refuelled = true;
-      p.violations++;
-      p.ready = false;
-      p.repair = null;
-      this.monitor.log(
-        "Tankanstieg beim Reparaturstopp – Reparatur erneut erforderlich",
-        id,
-      );
-    }
-    if (!pit) {
-      const completed = p.ready && !p.refuelled;
-      p.visit = false;
-      p.visitFuel = null;
-      p.refuelled = false;
-      p.ready = false;
-      p.repair = null;
-      if (completed) this.release(id);
-      return;
-    }
-    if (p.refuelled) return;
-    p.repair ??= now;
-    p.ready = now - p.repair >= p.seconds * 1000;
   }
   view() {
     return Array.from(this.cars.values(), (p) => {
       const byLap = this.rules.mode === "lap";
-      const elapsed = p.repair == null ? 0 : p.lastSample - p.repair;
-      const seconds = Math.max(0, Math.ceil(p.seconds - elapsed / 1000));
       let label;
       if (p.error) label = "CU-Fehler · neuer Versuch";
       else if (p.release) label = "Freigabe läuft";
-      else if (p.refuelled) label = "Getankt · Reparatur beim nächsten Stopp";
-      else if (p.ready) label = "Fertig · ohne Tanken ausfahren";
-      else if (p.visit && p.repair != null)
-        label = "Reparatur · " + seconds + " s · nicht tanken";
+      else if (p.visit) label = "Boxendurchfahrt · weiterfahren";
       else if (byLap)
         label =
           (p.line == null ? "Ab Start/Ziel · " : "Noch ") + p.left + " Rd.";
       else {
-        label = "Boxenstopp · " + seconds + " s · nicht tanken";
+        label = "Boxendurchfahrt offen";
         if (p.overdue) label += " · " + p.overdue + " Rd. offen · Stufe " + p.limit + "/" + p.original;
       }
       return {
@@ -351,16 +295,14 @@ export class ChaosPenalty {
         limit: p.limit,
         original: p.original,
         ...(!byLap && {pitPenalty: {
-          overdue: p.overdue, seconds: p.seconds, limit: p.limit,
-          violations: p.violations,
-          state: p.release ? "release" : p.refuelled ? "invalid" : p.ready ? "ready"
-            : p.repair != null ? "repair" : "due"
+          overdue: p.overdue, limit: p.limit,
+          state: p.release ? "release" : p.visit ? "passing" : "due"
         }}),
         remainingLaps: byLap ? p.left : null,
-        remainingSeconds: byLap ? null : seconds,
+        remainingSeconds: null,
         waitingForLine: byLap && p.line == null,
         separateVisit: Boolean(p.visit),
-        repairing: !byLap && p.repair != null && !p.ready && !p.release,
+        repairing: false,
         pending: Boolean(p.release || p.error),
         label,
       };

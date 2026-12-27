@@ -70,7 +70,7 @@
     $("talk").setAttribute("aria-pressed", "true");
     $("radioState").textContent = "";
     const intro = last?.light === 0 && !last.finished
-      ? (last.pitPenalty ? ($("raceCalls").checked && repairCall(last,null))
+      ? (last.pitPenalty ? ($("raceCalls").checked && driveThroughCall(last,null))
         : $("fuelCalls").checked && last.fuel!=null && rangeCall(last)) : "";
     say(intro ? "Boxenfunk bereit. " + intro : "Boxenfunk bereit", true);
   };
@@ -84,26 +84,20 @@
     stop();
   };
   let filling = false;
-  function repairCall(d, old) {
+  function driveThroughCall(d, old) {
     const p = d.pitPenalty, was = old?.pitPenalty;
-    if (!p) return was && ["ready","repair","release"].includes(was.state)
-      ? "Chaos-Strafe aufgehoben." : "";
+    if (!p) return was && d.light === 0 && old.light === 0 ? "Chaos-Strafe aufgehoben." : "";
     if (p.state === "release") return "";
-    if ((was && p.violations > was.violations) || (p.state === "invalid" && was?.state !== "invalid"))
-      return "Getankt. Reparatur ungültig. Nächste Runde erneut in die Box.";
-    if (p.state === "invalid") return "";
-    if (p.state === "ready") return was?.state !== "ready" ? "Reparatur fertig. Ohne Tanken ausfahren." : "";
-    if (p.state === "repair") return was?.state !== "repair" ? "Reparatur läuft. Nicht tanken." : "";
-    if (!was || old.light !== 0 || old.status === "paused" || was.state !== "due" || p.seconds !== was.seconds)
-      return "Chaos-Boxenstopp. " + p.seconds + (p.seconds === 1 ? " Sekunde" : " Sekunden") + " reparieren. Nicht tanken.";
+    if (p.state === "passing") return was?.state !== "passing" ? "Boxengasse. Weiterfahren." : "";
+    if (!was || old.light !== 0 || old.status === "paused" || was.state !== "due")
+      return "Chaos-Strafe. Einmal durch die Box fahren. Kein Halt nötig.";
     if (p.overdue > was.overdue)
-      return "Boxenstopp offen. Tempolimit Stufe " + p.limit + ". Jetzt zur Reparatur. Nicht tanken.";
+      return "Boxendurchfahrt offen. Tempolimit Stufe " + p.limit + ".";
     return "";
   }
   function rangeCall(d) {
     const f = d.strategy?.economy;
-    if (d.pitPenalty?.state === "invalid") return "Reparatur ungültig. Erneut in die Box.";
-    if (d.pitPenalty) return repairCall(d,null) || "Chaos-Reparatur. Nicht tanken.";
+    if (d.pitPenalty) return driveThroughCall(d,null) || "Freigabe läuft.";
     if (d.fuel == null) return "Keine aktuellen Tankdaten.";
     if (d.fuel === 0) return "Tank leer.";
     if (!f) return "Tank " + Math.round(100*d.fuel/15) + " Prozent. Noch keine Reichweitenprognose.";
@@ -207,8 +201,8 @@
         if (race) {
           if (a.flag && a.flag !== last?.strategy?.flag && a.flag !== "green")
             calls.push(a.flag==="vsc" ? "Safety Car." : "Gelbe Flagge.");
-          const repair = repairCall(d,last);
-          if (repair) calls.push(repair);
+          const passage = driveThroughCall(d,last);
+          if (passage) calls.push(passage);
           else if (!d.pitPenalty && d.penalty && !last?.penalty) calls.push("Chaos Strafe.");
           if (!d.pitPenalty && last) {
             if (e?.fault && e.fault !== b?.fault) calls.push(e.fault + ". Box anfahren.");

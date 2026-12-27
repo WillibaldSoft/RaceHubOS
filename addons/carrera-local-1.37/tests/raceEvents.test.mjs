@@ -140,6 +140,7 @@ test("Regen, Boxenabbruch, Sensorwiderspruch, Reifenwechsel, Ende", async () => 
   status.pitUncertain = [];
   await tick(5);
   assert.equal(events.view(0).tyres, "Regenreifen");
+  assert.equal(source.speedLevels.get(0),4); status.pit[0]=false; await tick();
   assert.equal(source.speedLevels.get(0), 10);
   assert.equal(source.speedLevels.get(2), 6);
   events.end();
@@ -168,8 +169,10 @@ for (const key of ["engine", "puncture"])
     assert.equal(events.view(0).remaining, 2);
     await tick(5);
     assert.equal(events.view(0).fault, null);
+    status.pit[0]=false; await tick();
     assert.deepEqual(writes, [
       [0, 7],
+      [0, 4],
       [0, 10],
     ]);
   });

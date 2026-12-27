@@ -101,25 +101,19 @@ test("repeat does not compound; two full laps, bounce ignored, actual previous s
   assert.deepEqual(writes.at(-1), [0, 7]);
   assert.equal(p.cars.size, 0);
 });
-test("Auch ältere Boxenregeln erlauben kein Tanken bei der Reparatur", async () => {
-  for (const triggerMode of ["pit","fuel","separate"]) {
-    const {trigger,status,p,writes}=setup({mode:"pit",trigger:triggerMode,repairSeconds:2});
-    await trigger();status();await flush();
-    status(0,true,1);
-    assert.ok(p.view()[0].repairing);
-    status(0,true,2);
-    for(let i=0;i<5;i++)status(0,true,2);
-    assert.equal(p.view()[0].pitPenalty.state,"invalid");
-    status(0,false,2);
-    assert.equal(p.view()[0].pitPenalty.violations,1);
-    assert.equal(writes.length,1);
-    for(let i=0;i<5;i++)status(0,true,2);
-    assert.equal(p.view()[0].pitPenalty.state,"ready");
-    status(0,false,2);await flush();
-    assert.deepEqual(writes,[[0,4],[0,8]]);
+test("Ein kurzer Boxenimpuls genügt auch bei Tankanstieg und alten Einstellungen",async()=>{
+  for (const trigger of ["pit","fuel","separate"]) {
+    const f=setup({mode:"pit",trigger,repairSeconds:600,percent:90});
+    await f.trigger();f.status();await flush();
+    f.status(0,true,2,75);await flush();
+    assert.equal(f.p.view()[0].pitPenalty.state,"passing");
+    assert.equal(f.p.view()[0].remainingSeconds,null);
+    f.status(0,false,3,75);await flush();
+    assert.deepEqual(f.writes,[[0,7],[0,4],[0,8]]);
+    assert.equal(f.p.cars.size,0);
   }
 });
-test("Offene Reparatur begrenzt nur vollständige Runden und bleibt bis zur sauberen Ausfahrt",async()=>{
+test("Offene Durchfahrt begrenzt nur vollständige Runden und bleibt bis zur sauberen Ausfahrt",async()=>{
  const {trigger,status,p,writes,line,drivers}=setup({mode:"pit",percent:90,repairSeconds:1});
  drivers[0].totalLaps=2;
  await trigger();status();await flush();
@@ -244,25 +238,16 @@ test("driver badge tracks complete laps and disappears after release", async () 
   );
 });
 
-test("driver badge counts down only during a continuous repair", async () => {
-  const { p, trigger, status } = setup({ mode: "pit", repairSeconds: 10 });
-  await trigger();
-  assert.equal(p.view()[0].remainingSeconds, 10);
-  assert.equal(p.view()[0].repairing, false);
-  status(0, true);
-  await flush();
-  for (let i = 0; i < 6; i++) status(0, true);
-  assert.equal(p.view()[0].remainingSeconds, 7);
-  assert.equal(p.view()[0].repairing, true);
-  status(0, false);
-  assert.equal(p.view()[0].remainingSeconds, 10);
-  assert.equal(p.view()[0].repairing, false);
-  status(0, true);
-  for (let i = 0; i < 20; i++) status(0, true);
-  assert.ok(p.view()[0].pitPenalty.state==="ready");
-  status(0,false);
-  await flush();
-  assert.deepEqual(p.view(), []);
+test("Keine Durchfahrt bei unklarer Meldung, keine Erhöhung unter Stufe vier",async()=>{
+  const {p,trigger,status,writes}=setup({mode:"pit",percent:30});
+  await trigger();status();await flush();
+  p.status({start:0,mode:5,pit:[true],pitUncertain:[true]});
+  status();await flush();
+  assert.equal(p.view()[0].pitPenalty.state,"due");
+  status(0,true);await flush();
+  assert.equal(p.view()[0].limit,2);
+  status();await flush();
+  assert.deepEqual(writes,[[0,2],[0,8]]);
 });
 function watch(options = { emergencyStop: true }) {
   const ctx = setup(options),
@@ -393,7 +378,7 @@ test("transfer shows both drivers and only throttles the selected driver at gree
   assert.equal(p.monitor.manual().assigned, 3);
   assert.deepEqual(
     p.view().map((d) => [d.controller, d.remainingSeconds]),
-    [[3, 20]],
+    [[3, null]],
   );
   assert.deepEqual(writes, []);
   const token = p.monitor.manual().token;
@@ -403,27 +388,16 @@ test("transfer shows both drivers and only throttles the selected driver at gree
   await flush();
   assert.deepEqual(writes, [[3, 5]]);
 });
-test("custom repair duration and release after actual pit time", async () => {
-  const { tick, id, writes, p, status } = watch({
-    mode: "pit",
-    extraMode: "custom",
-    extraSeconds: 3,
-  });
-  await id(3);
-  tick(1);
-  assert.ok(p.monitor.assign(p.monitor.manual().token, 0));
-  status(0, true);
-  await flush();
-  for (let i = 0; i < 12; i++) status(0, true, 1, 1000);
-  assert.equal(p.view()[0].remainingSeconds, 1);
-  status(0, true, 1, 1000);
-  assert.equal(p.view()[0].pitPenalty.state,"ready");
-  status(0,false);
-  await flush();
-  assert.deepEqual(writes, [
-    [0, 4],
-    [0, 8],
-  ]);
+test("Übertragung bleibt bei genau einer Durchfahrt ohne Zeitaufschlag",async()=>{
+  const {tick,id,p,status}=watch({mode:"pit",extraMode:"custom",extraSeconds:3});
+  await id(3);tick(1);
+  const choice=p.monitor.manual();
+  assert.equal(choice.transferDuration,1);
+  assert.equal(choice.showExtraButton,false);
+  assert(!p.monitor.setExtra(choice.token,true));
+  assert(p.monitor.assign(choice.token,0));
+  status(0,true);await flush();status();await flush();
+  assert.equal(p.cars.size,0);
 });
 test("transfer can be corrected without stacking or erasing an earlier penalty", async () => {
   for (const [rules, count] of [
@@ -475,7 +449,7 @@ test("older configuration and validation of additional penalty", () => {
     assert.equal(validRules({ ...defaults, ...invalid }), false);
 });
 test("stop override before and after transfer resets at next stop", async () => {
-  for (const mode of ["lap", "pit"]) {
+  for (const mode of ["lap"]) {
     const { p, id, tick, writes } = watch({
       mode,
       extraEnabled: false,
@@ -491,13 +465,13 @@ test("stop override before and after transfer resets at next stop", async () => 
     const old = m.manual().token;
     assert.ok(m.setExtra(old, true));
     assert.equal(m.setExtra(old, false), false);
-    assert.equal(duration(), mode === "pit" ? 10 : 1);
+    assert.equal(duration(), 1);
     assert.ok(m.assign(m.manual().token, 3));
-    assert.equal(duration(), mode === "pit" ? 17 : 4);
+    assert.equal(duration(), 4);
     assert.ok(m.setExtra(m.manual().token, false));
-    assert.equal(duration(), mode === "pit" ? 10 : 1);
+    assert.equal(duration(), 1);
     assert.ok(m.setExtra(m.manual().token, true));
-    assert.equal(duration(), mode === "pit" ? 17 : 4);
+    assert.equal(duration(), 4);
     assert.equal(p.view()[0].controller, 3);
     assert.deepEqual(writes, []);
     const token = m.manual().token;
@@ -512,7 +486,7 @@ test("stop override before and after transfer resets at next stop", async () => 
   }
 });
 test("double can be disabled for one transfer, no surcharge without ID", async () => {
-  const { p, id, tick } = watch({ mode: "pit" });
+  const { p, id, tick } = watch({ mode: "lap" });
   const m = p.monitor;
   tick(1);
   tick(1, 800);
@@ -521,10 +495,10 @@ test("double can be disabled for one transfer, no surcharge without ID", async (
   await id();
   tick(1);
   assert.ok(m.assign(m.manual().token, 3));
-  assert.equal(p.view()[0].remainingSeconds, 20);
+  assert.equal(p.view()[0].remainingLaps, 2);
   assert.equal(m.setExtra(m.manual().token, "false"), false);
   assert.ok(m.setExtra(m.manual().token, false));
-  assert.equal(p.view()[0].remainingSeconds, 10);
+  assert.equal(p.view()[0].remainingLaps, 1);
   assert.equal(p.rules.extraEnabled, true);
 });
 test("hidden button locks the saved surcharge without blocking transfers", async () => {
@@ -533,7 +507,7 @@ test("hidden button locks the saved surcharge without blocking transfers", async
   assert.equal(validRules({ ...old, showExtraButton: "false" }), false);
   for (const extraEnabled of [true, false]) {
     const { p, id, tick } = watch({
-      mode: "pit",
+      mode: "lap",
       extraEnabled,
       showExtraButton: false,
     });
@@ -544,81 +518,27 @@ test("hidden button locks the saved surcharge without blocking transfers", async
     assert.equal(m.setExtra(m.manual().token, !extraEnabled), false);
     assert.ok(m.assign(m.manual().token, 3));
     assert.equal(m.setExtra(m.manual().token, !extraEnabled), false);
-    assert.equal(p.view()[0].remainingSeconds, extraEnabled ? 20 : 10);
+    assert.equal(p.view()[0].remainingLaps, extraEnabled ? 2 : 1);
   }
 });
 import { refuellingSound } from "../source/packages/frontend/src/lib/refuellingSound.mjs";
-test("separate repair starts on entry at full fuel and restores only at exit", async () => {
-  const { p, trigger, status, writes } = setup({
-    mode: "pit",
-    trigger: "separate",
-    repairSeconds: 2,
-  });
-  await trigger();
-  status(0, false, 15);
-  await flush();
-  status(0, true, 15);
-  assert.ok(p.view()[0].repairing);
-  status(0, true, 15, 1000);
-  status(0, true, 15, 1000);
-  assert.match(p.view()[0].label, /Fertig/);
-  assert.equal(writes.length, 1);
-  status(0, false, 15);
-  await flush();
-  assert.deepEqual(writes, [
-    [0, 4],
-    [0, 8],
-  ]);
-  assert.deepEqual(p.view(), []);
-  status(0, true, 12);
-  status(0, true, 13);
-  assert.deepEqual(p.view(), []);
+test("Nur der zugeordnete Handregler wird in der Box auf 4 begrenzt",async()=>{
+  const {p,trigger,status,writes}=setup({mode:"pit",percent:90});
+  await trigger(3);status();await flush();
+  status(0,true);await flush();
+  assert.deepEqual(writes,[[3,9]]);
+  const sample=pit=>p.status({start:0,mode:4,pit:[false,false,false,pit]});
+  sample(true);await flush();sample(true);await flush();
+  assert.deepEqual(writes,[[3,9],[3,4]]);
+  sample(false);await flush();
+  assert.deepEqual(writes.at(-1),[3,10]);
 });
-test("fuel rise during repair, after countdown or at exit requires a fresh visit", async () => {
-  for (const when of ["entry", "repair", "ready", "exit"]) {
-    const { p, status, writes, trigger } = setup({
-      mode: "pit",
-      trigger: "separate",
-      repairSeconds: 1,
-    });
-    await trigger();
-    status();
-    await flush();
-    let fuel = when === "entry" ? 2 : 1;
-    status(0, true, fuel);
-    if (when === "repair") fuel++;
-    status(0, true, fuel, 1000);
-    if (when === "ready") fuel++;
-    status(0, true, fuel);
-    if (when !== "exit") assert.match(p.view()[0].label, /Getankt/);
-    if (when === "exit") fuel++;
-    status(0, false, fuel);
-    await flush();
-    assert.equal(writes.length, 1);
-    assert.equal(p.view()[0].remainingSeconds, 1);
-    status(0, true, fuel);
-    status(0, true, fuel, 1000);
-    status(0, false, fuel);
-    await flush();
-    assert.deepEqual(p.view(), []);
-  }
-});
-test("a short visit or signal gap does not complete repair", async () => {
-  const { p, status, trigger } = setup({
-    mode: "pit",
-    trigger: "separate",
-    repairSeconds: 2,
-  });
-  await trigger();
-  status();
-  await flush();
-  status(0, true);
-  status(0, false);
-  status(0, true);
-  status(0, true, 1, 3000);
-  assert.equal(p.view()[0].remainingSeconds, 2);
-  status(0, false);
-  assert.equal(p.view().length, 1);
+test("Kein Halt, keine Mindestzeit und kein Tankwert erforderlich",async()=>{
+  const {p,trigger,status}=setup({mode:"pit"});
+  await trigger();status();await flush();
+  p.status({start:0,mode:4,pit:[true]});
+  p.status({start:0,mode:4,pit:[false]});await flush();
+  assert.equal(p.cars.size,0);
 });
 test("one wrench cue per repair even with full tank, no second cue on violation", () => {
   let state = {};
@@ -647,7 +567,7 @@ test("one wrench cue per repair even with full tank, no second cue on violation"
   assert.equal(cue(true, true, 9, 400), true);
   assert.equal(cue(false, true, 10, 500), false);
 });
-test("Ein dauerhaftes Bit ab Start/Ziel löst keine Reparatur aus", async () => {
+test("Ein dauerhaftes Bit ab Start/Ziel löst keine Durchfahrt aus", async () => {
   const { p, s, status, trigger, sync, writes } = setup({
     mode: "pit",
     trigger: "separate",

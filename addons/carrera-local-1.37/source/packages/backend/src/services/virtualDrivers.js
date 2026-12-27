@@ -812,7 +812,7 @@ export class VirtualDrivers {
       any = false;
     for (const c of this.cars) {
       const penalty = this.sync.chaos?.cars.get(c.id);
-      const repair = penalty && !penalty.release && this.sync.chaos.rules?.mode === "pit" ? penalty : null;
+      const driveThrough = !!penalty && !penalty.release && this.sync.chaos.rules?.mode === "pit";
       const restricted = status.pit?.[c.id] || !!penalty;
       const event = this.sync.raceEvents?.cars.get(c.id);
       if (restricted || status.pitUncertain?.[c.id] || event?.fault ||
@@ -843,9 +843,9 @@ export class VirtualDrivers {
       // Never change sector timing, USB heartbeat or the pit-specific deadlines.
       const parkedInPit = c.tank?.phase === "fill" && c.gas === 0 &&
         status.pit?.[c.id] === true && !status.pitUncertain?.[c.id] &&
-        (c.tank.repair ? !!(status.mode & 4) : (status.mode & 5) === 5);
+        (status.mode & 5) === 5;
       if (parkedInPit) {
-        const job = !c.tank.repair && this.sync.raceEvents?.cars.get(c.id);
+        const job = this.sync.raceEvents?.cars.get(c.id);
         if (job?.working && (job.task !== c.tank.workTask || job.ms > (c.tank.workMs ?? -1))) {
           c.tank.workTask = job.task;
           c.tank.workMs = job.ms;
@@ -896,7 +896,7 @@ export class VirtualDrivers {
         ring: this.s.virtualTrack?.ring,
         service: !!(this.sync.desk?.options.autoService&&this.sync.raceEvents?.cars.get(c.id)?.task),
         penalty: !!penalty,
-        repair,
+        driveThrough,
         occupied:
           uncertain ||
           // Virtual cars target the same second stall even in two-stall mode.
@@ -915,7 +915,7 @@ export class VirtualDrivers {
         c.gas = Math.min(c.gas, c.cfg.k1, 8);
         c.zone = "Boxensignal unklar";
       }
-      if (status.pit?.[c.id] && c.tank?.phase !== "exit")
+      if (status.pit?.[c.id])
         c.gas = Math.min(4, c.gas);
       const original = r.cu.brakeLevels?.get(c.id);
       const held = r.cu.pitBrakes?.get(c.id);
@@ -925,13 +925,13 @@ export class VirtualDrivers {
         c.tank?.phase === "route" &&
         c.sector === 2 &&
         (c.times[2].length ? now - c.at >= Math.min(...c.times[2]) * 0.85 :
-          c.tank.repair && now - c.at >= 4800);
+          c.tank.driveThrough && now - c.at >= 4800);
       // Slow only the final approach. The tank sensor still triggers the stop.
       if (approaching && !c.tank.yielding && now - c.at >= 4800) {
         c.gas = Math.min(c.gas, 4);
         c.zone = "Boxenanfahrt · alle Weichen";
       }
-      const level = c.tank?.phase === "fill" ? 10 : approaching ? 7 : 0;
+      const level = c.tank?.phase === "fill" ? 10 : approaching && !driveThrough ? 7 : 0;
       if (level && original != null && (held ?? original) !== level)
         brakes.push([c.id, level]);
       if (held && !level) {

@@ -22,7 +22,7 @@ export function ruleText(r, kind, phase) {
     if (r.mode === "off") return "Aus";
     info =
       (r.mode === "pit"
-        ? r.repairSeconds + " s Reparatur"
+        ? "1 Boxendurchfahrt"
         : r.laps + (r.laps === 1 ? " Runde" : " Runden")) +
       " · " +
       r.percent +

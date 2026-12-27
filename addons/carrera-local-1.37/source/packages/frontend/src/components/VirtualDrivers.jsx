@@ -560,9 +560,9 @@ export function DriverSettings({ standalone = false }) {
                           Bremse wird an der geschätzten Einfahrt auf 70 % und
                           am Tanksensor auf 100 % gestellt. Ab bestätigter
                           Boxeneinfahrt höchstens Gas 4, beim Tanken Gas 0 und
-                          bei der Ausfahrt höchstens Gas 6. Bei ausbleibendem
+                          erst nach der Boxenausfahrt höchstens Gas 6. Bei ausbleibendem
                           Tankanstieg stoppt die virtuelle Steuerung.
-                          Reparaturen haben Vorrang.
+                          Bei einer Chaos-Strafe fährt das Auto ohne Halt mit höchstens Gas 4 durch die Box.
                         </p>
                       </>
                     )}
