@@ -1,3 +1,8 @@
+import SessionLeaderboard from "./components/race/SessionLeaderboard";
+import { DriverFuelContext } from "../../../addons/carrera-local/source/packages/frontend/src/components/race/FuelPanel.jsx";
+import { FeatureContext } from "../../../addons/carrera-local/source/packages/frontend/src/addons/FeatureState.js";
+import { MemoryRouter } from "react-router-dom";
+import DigitalScale from "../../../addons/carrera-local/source/packages/frontend/src/components/DigitalScale.jsx";
 import { EventBoard } from "../../../addons/carrera-local/source/packages/frontend/src/components/RaceEvents.jsx";
 import { DriverControl, DriverBar } from "../../../addons/carrera-local/source/packages/frontend/src/components/VirtualDrivers.jsx";
 import DriverFuel from "../../../addons/carrera-local/source/packages/frontend/src/components/race/FuelPanel.jsx";
@@ -8,6 +13,7 @@ import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import i18n from "./i18n";
 import DeviceContext from "./context/DeviceContext";
+import BackendStatusPopup from "./components/BackendStatusPopup";
 import SessionContext from "./context/SessionContext";
 import SessionSection from "./components/championship/SessionSection";
 import DriverCard from "./components/driver/DriverCard";
@@ -25,7 +31,7 @@ const driver = {
 const car = {
   id: "c",
   brand: "Carrera",
-  model: "Carrera Testauto",
+  model: "Carrera Testauto", scale: "1:32",
   img: "/broken-car.png",
 };
 window.calls = { start: 0, reset: 0 };
@@ -44,9 +50,44 @@ function ListTest() {
     </pre>
   );
 }
+function StatusTest() {
+  const [open, setOpen] = useState(true);
+  const [device, setDevice] = useState({
+    socketConnected: true, connectionState: "live", deviceType: "controlUnit",
+    deviceAddress: "usb:/dev/ttyUSB0",
+    subscribeDeviceEvents(handlers) {
+      window.statusEvents = handlers;
+      return () => { window.statusEvents = null; };
+    },
+  });
+  window.showStatus = setOpen;
+  window.changeDevice = (patch) => setDevice((prev) => ({...prev, ...patch}));
+  return <DeviceContext.Provider value={device}>
+    <BackendStatusPopup isOpen={open} onClose={() => setOpen(false)} />
+  </DeviceContext.Provider>;
+}
 function Harness() {
   const [mode, setMode] = useState("blocked");
   window.renderCase = setMode;
+  if (mode==="board2" || mode==="board6"){
+    const rows=["Andi","Fritz","Dom","Felix","Oskar","Marika"].slice(0,mode==="board2"?2:6).map((name,i)=>({
+      id:String(i),controller:i,driver:{...driver,name,id:String(i),img:null},car:{brand:"Porsche",model:"911"},stats:{laps:11,lastLap:9990,bestLap:8900,totalTime:110000+i*300}
+    }));
+    const cars=rows.map(({controller:id})=>({id,task:"engine",working:true,remaining:5,limit:7,base:10,options:[{key:"engine",label:"Motorreparatur",seconds:10}]}));
+    return <FeatureContext.Provider value={{speed:{},speedReady:false}}>
+      <DeviceContext.Provider value={{connected:true,raceEvents:{session:"grid",cars}}}>
+       <SessionContext.Provider value={{session:{id:"grid",status:"active"}}}>
+         <DriverFuelContext.Provider value={rows.map(()=>({available:true,enabled:true,raw:4,mode:"on"}))}>
+           <div style={{padding:"260px 20px 0"}}>
+             <EventBoard session="grid" entries={rows}/>
+             <SessionLeaderboard entries={rows} sessionStatus="active" expanded showSectors={false}/>
+           </div>
+         </DriverFuelContext.Provider>
+       </SessionContext.Provider>
+      </DeviceContext.Provider>
+    </FeatureContext.Provider>
+  }
+  if (mode === "status") return <StatusTest />;
   if(mode==="service"||mode==="working"){
     const car={id:0,tyres:"Trockenreifen",limit:7,base:10,task:"wet",working:mode==="working",remaining:4,rainLeft:39,options:[{key:"wet",label:"Regenreifen",seconds:6}]};
     return <DeviceContext.Provider value={{raceEvents:{cars:[car],session:"event",rain:true}}}>
@@ -138,11 +179,12 @@ function Harness() {
           maxLapsCompleted: 0,
         }}
       >
+        <DigitalScale />
         <SessionSection
           key={mode}
           session={session}
           drivers={[driver,{id:"extra",name:"Weitere Person",preferredCarId:"second"}]}
-          cars={[car,{id:"second",brand:"Ford",model:"GT"}]}
+          cars={[car,{id:"second",brand:"Ford",model:"GT",scale:"1:24"}]}
           controlsAtTop
           startBlocked={mode === "blocked"}
           onStart={() => window.calls.start++}
@@ -160,7 +202,7 @@ function Harness() {
 }
 createRoot(document.getElementById("root")).render(
   <AppProvider>
-    <Harness />
+    <MemoryRouter><Harness /></MemoryRouter>
   </AppProvider>,
 );
 window.harnessReady = true;

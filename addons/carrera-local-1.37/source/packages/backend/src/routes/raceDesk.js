@@ -67,8 +67,13 @@ export async function deskRouter({ sync, session: s }) {
       : [],
   });
   router.get("/live", (_, res) => res.json(desk.live()));
+  const preview = ({name,laps,minutes,rain,damage,options}) => ({
+    name, laps, minutes, rain, damage, options: {stops:options?.stops, wear:options?.wear},
+  });
   router.get("/plans", (req, res) =>
     res.json({
+      choices: [...presets, ...desk.store.templates].map(preview),
+      applied: desk.store.plans[req.query.id] && preview(desk.store.plans[req.query.id]),
       names: [...presets, ...desk.store.templates].map((v) => v.name),
       plan: desk.store.plans[req.query.id]?.name,
     }),

@@ -1,3 +1,4 @@
+import { useDigitalScale } from "@addon/source/packages/frontend/src/lib/digitalScale.js";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -18,13 +19,21 @@ const EMPTY_FILTERS = { divisionId: [], scale: [] };
 
 /** Every car, filtered by category. */
 export default function Cars() {
+  const scale = useDigitalScale();
+  // Reset page, selected rows and any previous column-scale filter together.
+  return <CarList key={scale} scale={scale} />;
+}
+function CarList({ scale }) {
   const { t } = useTranslation("cars");
   const navigate = useNavigate();
   // The picture flies from its line or card to the header of the profile
   const open = (id) =>
     withViewTransition(() => navigate(`/cars/${id}`), pictureName("car", id));
   const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const list = usePagedList("/api/cars", filterParams(filters));
+  const list = usePagedList(
+    "/api/cars",
+    filterParams(scale ? { ...filters, scale: [scale] } : filters),
+  );
   const categories = useDivisions(DivisionScope.CAR);
 
   const filterContext = useMemo(
@@ -48,8 +57,13 @@ export default function Cars() {
   const [form, setForm] = useState(null);
 
   const columns = useMemo(
-    () => carColumns(t, { onEdit: (car) => setForm({ car }) }),
-    [t],
+    () =>
+      carColumns(t, { onEdit: (car) => setForm({ car }) }).map((column) =>
+        scale && column.id === "scale"
+          ? { ...column, header: t("fields.scale") }
+          : column,
+      ),
+    [t, scale],
   );
 
   return (
@@ -76,7 +90,9 @@ export default function Cars() {
         exportEndpoint="/api/cars/export"
         emptyTitle={t("emptyTitle")}
         emptyMessage={t("emptyMessage")}
-        hasActiveFilters={hasColumnFilters(filters) || list.showDeleted}
+        hasActiveFilters={
+          !!scale || hasColumnFilters(filters) || list.showDeleted
+        }
       >
         {form && (
           <CarFormModal

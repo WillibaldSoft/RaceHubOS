@@ -43,7 +43,7 @@ export function fuelRoute(c, status, now, { ring, penalty, occupied, service=fal
     if (c.sector === 2) c.gas = Math.min(c.gas, 7);
     if (now - t.at > 45000) return "Keine bestätigte Boxeneinfahrt";
     if (!pit) return;
-    Object.assign(t, { phase: "fill", start: fuel, high: fuel, progress: now });
+    Object.assign(t, { phase: "fill", entered: now, start: fuel, high: fuel, progress: now });
   }
   if (t.phase === "fill") {
     c.gas = 0;

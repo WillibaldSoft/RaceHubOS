@@ -29,6 +29,7 @@ export async function chaosRouter({ services }) {
     const nextRules = Object.fromEntries(
       Object.keys(defaults).map((k) => [k, req.body[k]]),
     );
+    nextRules.trigger = "separate";
     if (penalty.saving) return res.sendStatus(409);
     penalty.saving = true;
     const value = JSON.stringify(nextRules);

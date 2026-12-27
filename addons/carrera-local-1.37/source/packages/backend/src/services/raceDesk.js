@@ -64,7 +64,7 @@ export class RaceDesk {
     this.savedAt = 0;
     this.prev = null;
     const plan = this.store.plans[this.id];
-    this.active = { ...(plan?.options || this.store.options) };
+    this.active = { ...standard, ...(plan?.options || this.store.options) };
     if (s.currentPhase === "balancing")
       Object.assign(this.active, {
         wear: false,

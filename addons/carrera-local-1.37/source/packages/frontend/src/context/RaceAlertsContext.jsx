@@ -197,11 +197,12 @@ export function RaceAlertDisplay({ screen = false }) {
         color: 'white',
         border: `3px solid ${interruption ? c.pauseColor : fuel.some((w) => w.kind === 'empty') ? c.emptyColor : c.color}`,
         borderRadius: 12,
-        padding: screen ? '2%' : 12,
-        fontSize: screen ? `clamp(20px, ${c.font / 19.2}cqw, 72px)` : Math.min(c.font, 28),
+        padding: screen ? '2%' : '5px 10px',
+        ...(!screen && !interruption ? {flexWrap:'wrap', maxHeight:'15dvh', overflowY:'auto',alignItems:'center'} : {}),
+        fontSize: screen ? `clamp(20px, ${c.font / 19.2}cqw, 72px)` : Math.min(c.font, interruption ? 24 : 17),
         display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'center',
+        flexDirection: screen || interruption ? 'column' : 'row',
+        justifyContent: screen || interruption ? 'center' : 'flex-start',
         gap: 8,
       }}
     >

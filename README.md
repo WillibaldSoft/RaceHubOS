@@ -3,6 +3,10 @@
 > [!WARNING]
 > **Versuch – noch nicht stabil · Experimental, unstable build**
 >
+> In der Rennzentrale unter „Strategie“ lässt sich der 1:1-Ausgleich für Rennen und freies Fahren getrennt einstellen. Im Rennen ist er voreingestellt, im freien Fahren zunächst aus. Bei 1,5 bzw. 4 Sekunden Vorsprung sinkt das Limit am Handregler um bis zu eine bzw. zwei CU-Stufen. Bei Rückstand steigt es schrittweise bis zum eingestellten Maximum.
+>
+> Bei Sensor-, Tank- oder Boxenservicefehlern eines virtuellen Fahrers fordert RaceHubOS einmal Chaos an. Regler und Ursache stehen im Rennbildschirm. Bei fehlender Bestätigung sofort die CU prüfen. Erst nach bestätigtem Stopp, Kontrolle der Fahrzeuge und freier Bahn mit START die Ampel auslösen. Eine fehlgeschlagene Reglerrückgabe sperrt die Weiterfahrt. Die neuen Abläufe wurden bisher nur simuliert.
+>
 > Virtuelle Fahrer lassen sich einzeln oder gemeinsam am Rennrechner anhalten und fortsetzen (Taste V für alle). Ihre Handregler müssen ausgeschaltet bleiben. Im freien Fahren und in Meisterschaften hilft die Bildergalerie bei der Fahrzeugwahl. Bei der Fahrerwahl wird das bevorzugte Auto übernommen, sofern es verfügbar ist und keine abweichende manuelle Auswahl vorliegt.
 >
 > Unter „Fahrerdisplays“ am Rennrechner über localhost den Fahrer wählen und den QR-Code im vertrauten WLAN scannen. Der Link folgt dem Fahrer über Sitzungen hinweg bis zum Trennen oder Dienstneustart. Die Schnellcodes unter „Fahrer-Handys“ gelten für eine Sitzung.

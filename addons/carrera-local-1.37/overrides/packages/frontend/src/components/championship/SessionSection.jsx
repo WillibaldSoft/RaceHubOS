@@ -1,3 +1,6 @@
+import { useControllerCars } from "@addon/source/packages/frontend/src/hooks/useControllerCars.js";
+import { useCarChoices } from "@addon/source/packages/frontend/src/lib/digitalScale.js";
+import { useScaleLabels } from "@addon/source/packages/frontend/src/components/DigitalScale.jsx";
 import {TemplateChoice} from "@addon/source/packages/frontend/src/components/DeskControls.jsx";
 import { RaceOverview } from "@addon/source/packages/frontend/src/components/RaceOverview.jsx";
 import { EventBoard } from "@addon/source/packages/frontend/src/components/RaceEvents.jsx";
@@ -130,6 +133,9 @@ export default function SessionSection({
   const { t } = useTranslation("championships");
   const { cuStatus, socketConnected, connected: deviceConnected } = useDevice();
   const live = useSession();
+  const choices = useCarChoices(cars);
+  const assignment = useControllerCars(session, cars, onSaveConfig);
+  const [, , , outsideMessage] = useScaleLabels();
   useExtensions();
   const resetPending = useRef(false);
   const [resetting, setResetting] = useState(false);
@@ -149,6 +155,9 @@ export default function SessionSection({
   const state = stateOf(session, cuStatus?.start, socketConnected);
   const canEdit = state.canStart;
   const configs = controllerConfigsOf(session.drivers);
+  const outside = Object.entries(configs)
+    .filter(([, row]) => row.carId && cars.some(c => c.id === row.carId) && !choices.some(c => c.id === row.carId))
+    .map(([ctrl]) => Number(ctrl) + 1);
   const incomplete = incompleteControllersOf(configs, session.type);
   const practice = practiceOf(session, sessions);
   const entries = (session.drivers ?? []).map((sd) => ({
@@ -169,7 +178,7 @@ export default function SessionSection({
 
   async function saveEntries(payload, failure) {
     try {
-      await onSaveConfig({ drivers: payload });
+      await assignment.save(payload);
     } catch (err) {
       console.error(failure, err);
     }
@@ -181,7 +190,7 @@ export default function SessionSection({
       const preferred = drivers.find(d => d.id === value)?.preferredCarId;
       const previous = drivers.find(d => d.id === configs[controller].driverId)?.preferredCarId;
       if (!row.carId || row.carId === previous) {
-        const free = preferred && cars.some(c => c.id === preferred) &&
+        const free = preferred && choices.some(c => c.id === preferred) &&
           !Object.entries(configs).some(([key, c]) => Number(key) !== controller && c.carId === preferred);
         row.carId = free ? preferred : null;
       }
@@ -196,7 +205,9 @@ export default function SessionSection({
   };
   const copyPractice = () =>
     saveEntries(
-      entriesPayload(controllerConfigsOf(practice.drivers)),
+      entriesPayload(controllerConfigsOf(practice.drivers.map((row) =>
+        choices === cars || choices.some(c => c.id === row.carId) ? row : { ...row, carId: null },
+      ))),
       "Failed to copy from practice:",
     );
   const reset = onReset
@@ -237,7 +248,7 @@ export default function SessionSection({
       state={state}
       cuStart={cuStatus?.start}
       pauseDuration={live.pauseDuration}
-      startBlocked={startBlocked}
+      startBlocked={startBlocked || assignment.busy || !!assignment.error}
       onIncomplete={() =>
         sectionRef.current?.querySelector('[aria-invalid="true"]')?.focus()
       }
@@ -279,15 +290,33 @@ export default function SessionSection({
         <div className="p-4 border-b border-border space-y-3">
           {session.type !== SessionType.BALANCING && <TemplateChoice key={session.id} session={session.id}/>}
           {session.type !== SessionType.BALANCING && <RaceOverview phase={session.type} connected={deviceConnected && socketConnected} configs={configs} automatic={autoMode} />}
+          {assignment.error ? (
+            <div role="alert" className="rounded-md border border-amber-500 p-2 text-sm">
+              Reglerbelegung konnte nicht übernommen werden. {assignment.error}{" "}
+              <button type="button" className="underline" onClick={assignment.retry}>Erneut versuchen</button>
+            </div>
+          ) : assignment.scale && session.trackId && (
+            <p role="status" data-testid="controller-preset" className="text-xs text-muted-foreground">
+              {assignment.busy ? "Reglerbelegung wird aktualisiert …" :
+                `Reglerbelegung · DIGITAL ${assignment.scale === "1:32" ? "132" : "124"} · ${Object.values(configs).filter(c => c.carId).length} von 6 Fahrzeugen zugeordnet`}
+            </p>
+          )}
+          {!assignment.busy && outside.length > 0 && (
+            <p role="status" className="rounded-md border border-amber-500 p-2 text-sm" data-testid="scale-mismatch">
+              {t("sessionSection.table.ctrl")} {outside.join(", ")} · {outsideMessage}
+            </p>
+          )}
+          <fieldset className="min-w-0" disabled={assignment.busy || !!assignment.error} aria-busy={assignment.busy}>
           <ControllersTable
             session={session}
             configs={configs}
             drivers={drivers}
-            cars={cars}
+            cars={choices}
             incomplete={incomplete}
             onChange={changeController}
             onCopyPractice={practice ? copyPractice : undefined}
           />
+          </fieldset>
           {/* A free practice has limits only in a championship */}
           {(session.type !== SessionType.PRACTICE ||
             session.championshipId) && (

@@ -1,3 +1,4 @@
+import { useScaleLabels } from "@addon/source/packages/frontend/src/components/DigitalScale.jsx";
 import { GalleryButton } from "@addon/source/packages/frontend/src/components/CarGallery.jsx";
 import { useState } from "react";
 import { Car, UserRound } from "lucide-react";
@@ -59,9 +60,10 @@ const NONE = "_none";
 const CELL =
   "w-full h-8 text-xs border-none shadow-none bg-transparent hover:bg-muted/50 transition-colors";
 
-function Picker({ value, items, label, invalid, onChange }) {
+function Picker({ value, items, label, invalid, onChange, car = false }) {
   // Radix also mounts closed menus. Keep only the selected entry until interaction.
   const [open, setOpen] = useState(false);
+  const [, , otherScale] = useScaleLabels();
   const [keyboard, setKeyboard] = useState(false);
   const options =
     open || keyboard ? items : items.filter((item) => item.id === value);
@@ -78,7 +80,9 @@ function Picker({ value, items, label, invalid, onChange }) {
         className={CELL}
         aria-invalid={invalid || undefined}
       >
-        <SelectValue placeholder="---" />
+        <SelectValue placeholder="---">
+          {car && value && !items.some((item) => item.id === value) ? otherScale : undefined}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={NONE}>---</SelectItem>
@@ -170,6 +174,7 @@ export default function ControllersTable({
               <td className="px-2 py-2">
                 <div className="flex items-center gap-1"><div className="min-w-0 flex-1">
                 <Picker
+                  car
                   value={configs[ctrl].carId}
                   items={availableFor(cars, configs, ctrl, "carId")}
                   label={(c) => <AssignmentChoice item={c} car />}

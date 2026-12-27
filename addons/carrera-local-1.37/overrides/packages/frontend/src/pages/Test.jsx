@@ -1,3 +1,4 @@
+import { useCarChoices, useDigitalScale } from "@addon/source/packages/frontend/src/lib/digitalScale.js";
 import { cuStartState } from "@racehubos/shared";
 import {
   tx,
@@ -28,7 +29,7 @@ import {
 import { SessionType } from "@racehubos/shared";
 
 // Auto-assign drivers/cars to controllers based on DB data
-const autoAssignControllers = (drivers, cars, currentConfig) => {
+const autoAssignControllers = (drivers, currentConfig) => {
   // Only auto-assign if config is empty
   if (Object.keys(currentConfig).length > 0) return currentConfig;
 
@@ -38,7 +39,6 @@ const autoAssignControllers = (drivers, cars, currentConfig) => {
     if (controller <= 8) {
       newConfig[controller] = {
         driverId: driver.id,
-        carId: cars[index]?.id || null,
       };
     }
   });
@@ -59,9 +59,26 @@ export default function Test() {
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(null);
   const [showConfig, setShowConfig] = useState(false);
-  const [controllerConfig, setControllerConfig] = useState({});
+  // The diagnostic panel also has slots 7 and 8. Keep its temporary test
+  // assignments separate from the six race controllers.
+  const [testDrivers, setTestDrivers] = useState({});
+  const [testCars, setTestCars] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("racehubos-test-cars-v1")) || {}; }
+    catch { return {}; }
+  });
   const [drivers, setDrivers] = useState([]);
-  const [cars, setCars] = useState([]);
+  const [allCars, setCars] = useState([]);
+  const cars = useCarChoices(allCars);
+  const scale = useDigitalScale();
+  const controllerConfig = Object.fromEntries(Array.from({ length: 8 }, (_, index) => {
+    const number = index + 1;
+    const saved = testCars[scale]?.[number];
+    const carId = saved === undefined ? cars[index]?.id : saved;
+    return [number, {
+      driverId: testDrivers[number]?.driverId ?? null,
+      carId: cars.some(car => car.id === carId) ? carId : null,
+    }];
+  }));
   const [testSession, setTestSession] = useState(null);
   const socketRef = useRef(null);
   const logsEndRef = useRef(null);
@@ -115,7 +132,7 @@ export default function Test() {
   useEffect(() => {
     Promise.all([
       fetch(`${API_URL}/drivers`).then((res) => res.json()),
-      fetch(`${API_URL}/cars`).then((res) => res.json()),
+      fetch(`${API_URL}/cars?limit=1000`).then((res) => res.json()),
     ])
       .then(([driversData, carsData]) => {
         const loadedDrivers = driversData.data || [];
@@ -125,10 +142,9 @@ export default function Test() {
 
         // Auto-assign if config is empty
         if (loadedDrivers.length > 0) {
-          setControllerConfig((prev) => {
+          setTestDrivers((prev) => {
             const newConfig = autoAssignControllers(
               loadedDrivers,
-              loadedCars,
               prev,
             );
             return newConfig;
@@ -210,16 +226,13 @@ export default function Test() {
 
   // Update controller config
   const updateControllerConfig = (controller, field, value) => {
-    setControllerConfig((prev) => {
-      const newConfig = {
-        ...prev,
-        [controller]: {
-          ...prev[controller],
-          [field]: value,
-        },
-      };
-      return newConfig;
-    });
+    if (field === "carId") {
+      const updated = { ...testCars, [scale]: { ...testCars[scale], [controller]: value || null } };
+      localStorage.setItem("racehubos-test-cars-v1", JSON.stringify(updated));
+      setTestCars(updated);
+    } else {
+      setTestDrivers(prev => ({ ...prev, [controller]: { driverId: value } }));
+    }
   };
 
   // Load test session on mount

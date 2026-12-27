@@ -1,3 +1,4 @@
+import { useCarChoices } from "@addon/source/packages/frontend/src/lib/digitalScale.js";
 import CockpitHistory from "@addon/source/packages/frontend/src/components/CockpitHistory.jsx";
 import { formatDecimal } from "@addon/source/packages/frontend/src/lib/formatDecimal.js";
 import { useState, useEffect, useMemo, useRef } from "react";
@@ -24,7 +25,8 @@ export default function Stats() {
 
   // Filter options
   const [drivers, setDrivers] = useState([]);
-  const [cars, setCars] = useState([]);
+  const [allCars, setCars] = useState([]);
+  const cars = useCarChoices(allCars);
   const [tracks, setTracks] = useState([]);
   const [championships, setChampionships] = useState([]);
 
@@ -44,7 +46,7 @@ export default function Stats() {
   useEffect(() => {
     Promise.all([
       fetch(`${API_URL}/api/drivers`).then((r) => r.json()),
-      fetch(`${API_URL}/api/cars`).then((r) => r.json()),
+      fetch(`${API_URL}/api/cars?limit=1000`).then((r) => r.json()),
       fetch(`${API_URL}/api/tracks`).then((r) => r.json()),
       fetch(`${API_URL}/api/championships`).then((r) => r.json()),
     ])

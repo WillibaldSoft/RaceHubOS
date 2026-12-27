@@ -56,8 +56,87 @@ async function api(q) {
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
   await p.addInitScript(() => localStorage.setItem("racehubos-lang", "de"));
+  const storedScale = () => p.evaluate(() => localStorage.getItem("racehubos-digital-scale"));
+  const startup = p.getByTestId("startup-voltage");
+  const confirmStartup = async (target) => {
+    await startup.waitFor();
+    assert.equal(await p.getByTestId("page-content").count(), 0);
+    const before = await storedScale();
+    const saved = before === "1:24" ? 124 : before === "1:32" ? 132 : null;
+    const choice = target || saved || 132;
+    const voltage = choice === 132 ? "14,8 V" : "18 V";
+    if (saved) {
+      assert.equal(await p.getByTestId("startup-" + saved).getAttribute("aria-pressed"), "true");
+    } else {
+      assert(await startup.getByRole("button", {name:"Spannung bestätigen"}).isDisabled());
+    }
+    if (saved !== choice) await p.getByTestId("startup-" + choice).click();
+    await startup.getByText("Ist das Labornetzteil auf " + voltage + " eingestellt?", {exact:true}).waitFor();
+    assert.equal(await storedScale(), before);
+    await startup.getByRole("button", {name:"Ja, " + voltage + " eingestellt",exact:true}).click();
+    await startup.waitFor({state:"detached"});
+    assert.equal(await storedScale(), choice === 132 ? "1:32" : "1:24");
+  };
   await p.goto(process.env.GUARD_BASE_URL + "/cars");
+  await confirmStartup(132);
+  await p.getByTestId("digital-all").click();
   await p.getByTestId("filter-scale").waitFor();
+  const scale132 = p.getByTestId("digital-132"), scale124 = p.getByTestId("digital-124");
+  assert.match(await scale132.innerText(), /14,8 V/);
+  assert.match(await scale124.innerText(), /18 V/);
+  const voltageDialog = p.getByRole("alertdialog", {name:/Spannung prüfen/});
+  const switchScale = async (target, action = "confirm") => {
+    const before = await storedScale();
+    const [selector, voltage, scale] = target === 132
+      ? [scale132, "14,8 V", "1:32"] : [scale124, "18 V", "1:24"];
+    await selector.click();
+    await voltageDialog.getByText("Spannung prüfen · DIGITAL " + target, {exact:true}).waitFor();
+    await voltageDialog.getByText("Ist das Labornetzteil auf " + voltage + " eingestellt?", {exact:true}).waitFor();
+    assert.equal(await storedScale(), before);
+    assert.equal(await selector.getAttribute("aria-pressed"), "false");
+    const cancel = voltageDialog.getByRole("button", {name:"Abbrechen",exact:true});
+    await cancel.waitFor();
+    await voltageDialog.locator("button:focus").waitFor();
+    assert(await cancel.evaluate(el => el === document.activeElement));
+    if (action === "escape") await p.keyboard.press("Escape");
+    else if (action === "cancel") {
+      await p.screenshot({path:out + "/voltage-check.png"});
+      await cancel.click();
+    } else await voltageDialog.getByRole("button", {name:"Ja, " + voltage + " eingestellt",exact:true}).click();
+    await p.getByTestId("voltage-check").waitFor({state:"detached"});
+    assert.equal(await storedScale(), action === "confirm" ? scale : before);
+  };
+  await switchScale(124, "escape");
+  assert.equal(await p.getByTestId("filter-scale").count(), 1);
+  await switchScale(124);
+  await p.locator("tbody").getByText("Test 124", {exact:true}).waitFor();
+  assert.equal(await p.locator("tbody tr").count(), 1);
+  assert.equal(await p.getByTestId("filter-scale").count(), 0);
+  await p.reload();
+  await startup.waitFor();
+  await p.keyboard.press("Escape");
+  await p.keyboard.press("Enter");
+  await p.mouse.click(10,10);
+  assert(await startup.isVisible());
+  assert.equal(await storedScale(), "1:24");
+  await p.screenshot({path:out + "/startup-voltage.png"});
+  await confirmStartup(124);
+  await p.locator("tbody").getByText("Test 124", {exact:true}).waitFor();
+  assert.equal(await scale124.getAttribute("aria-pressed"), "true");
+  await scale124.click();
+  assert.equal(await p.getByTestId("voltage-check").count(), 0);
+  await switchScale(132, "cancel");
+  assert.equal(await scale124.getAttribute("aria-pressed"), "true");
+  assert.equal(await p.locator("tbody tr").count(), 1);
+  await switchScale(132);
+  await p.locator("tbody").getByText("Test 000", {exact:true}).waitFor();
+  assert.equal(await p.locator("tbody tr").count(), 50);
+  assert.equal(await p.locator("tbody").getByText("Test 124").count(), 0);
+  await p.getByTestId("page-header").getByText(/60 Ergebnisse/).waitFor();
+  await p.screenshot({path:out + "/digital-132.png"});
+  await p.getByTestId("digital-all").click();
+  await p.getByTestId("filter-scale").waitFor();
+  ok("digital-voltage-and-cars");
   await p.getByTestId("filter-scale").click();
   await Promise.all([
     p.waitForResponse(
@@ -136,6 +215,12 @@ async function api(q) {
   ok("cars-deleted-filter");
   await p.goto(process.env.GUARD_BASE_URL + "/local-regressions.html");
   await p.waitForFunction(() => window.harnessReady);
+  const plans=p.getByLabel("Rennvorlage",{exact:true});
+  await plans.locator('option[value="Langstrecke"]').waitFor({state:"attached"});
+  assert.match(await plans.locator('option[value="Familienrunde"]').textContent(),/12 Runden/);
+  await plans.selectOption("Langstrecke");
+  await p.getByText(/Vorschau · Langstrecke/).waitFor();
+  assert.match(await plans.locator('option:checked').textContent(),/30 Min\. · 1 Pflichtstopp · Regen möglich · Schäden möglich · Reifenverschleiß/);
   const start = p.getByRole("button", { name: /^Start(en)?$/, exact: true });
   await start.waitFor();
   assert(await start.isDisabled());
@@ -155,6 +240,22 @@ async function api(q) {
   assert.equal(await beforeStart.getByRole("link").count(),4);
   await p.screenshot({path:path.join(out,"start-preview.png")});
   ok("session-start-block");
+  await switchScale(132);
+  const secondGallery = p.getByRole("button",{name:"Auto nach Bild auswählen · Regler 2", exact:true});
+  assert(await secondGallery.isDisabled());
+  await p.locator("tbody tr").nth(1).getByRole("combobox").first().click();
+  await p.getByRole("option",{name:/Weitere Person/}).click();
+  assert.equal(await p.evaluate(()=>window.calls.saved.drivers.find(d=>d.driverId==="extra").carId), null);
+  await switchScale(124);
+  await p.getByTestId("scale-mismatch").waitFor();
+  assert(await secondGallery.isEnabled());
+  await secondGallery.click();
+  await p.getByRole("dialog").getByText("Ford GT", {exact:true}).waitFor();
+  assert.equal(await p.getByRole("dialog").getByText("Carrera Testauto").count(),0);
+  await p.keyboard.press("Escape");
+  await p.getByTestId("digital-all").click();
+  await p.getByTestId("scale-mismatch").waitFor({state:"detached"});
+  ok("digital-controller-choices");
   await p.evaluate(() => window.renderCase("ready"));
   await p.waitForTimeout(100);
   assert(await start.isEnabled());
@@ -179,6 +280,19 @@ async function api(q) {
   assert.equal(await p.getByRole("button",{name:/Regenreifen/}).getAttribute("aria-pressed"),"true");
   await p.evaluate(()=>window.renderCase("working"));
   await p.locator("summary").filter({hasText:"noch 4 s · stehen bleiben"}).waitFor();
+  const previousViewport=p.viewportSize();
+  for (const [mode,width,height,count] of [["board2",1280,720,2],["board6",1366,768,6]]){
+    await p.setViewportSize({width,height});
+    await p.evaluate(m=>window.renderCase(m),mode);
+    const rows=p.getByTestId("leaderboard-row");
+    await rows.nth(count-1).waitFor({timeout:5000});
+    await p.waitForTimeout(500);
+    await p.screenshot({path:path.join(out,mode+".png")});
+    const bottom=await rows.last().evaluate(n=>n.getBoundingClientRect().bottom);
+    assert(bottom<=height-32,mode+" bottom "+bottom);
+    assert.equal(await rows.count(),count);
+  }
+  await p.setViewportSize(previousViewport);
   await p.evaluate(() => window.renderCase("reset"));
   const reset = p.getByRole("button", { name: "Zurücksetzen", exact: true });
   await reset.click();
@@ -258,6 +372,15 @@ async function api(q) {
   one.strategy={radio:true,flag:"green",economy:{range:3,due:2,target:15,stops:1}};
   await handset.addInitScript(()=>{
     window.calls=[];
+    window.wakeRequests=0;
+    Object.defineProperty(navigator,"wakeLock",{configurable:true,value:{async request(kind) {
+      if (kind!=="screen" || window.rejectLock) throw Error("blocked");
+      window.wakeRequests++;
+      const handle=new EventTarget();
+      handle.release=async()=>{handle.released=true;handle.dispatchEvent(new Event("release"))};
+      window.testHandle=handle;
+      return handle;
+    }}});
     Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{getVoices:()=>[{localService:true,lang:"de-DE"}],cancel(){},speak(a){window.localVoice=a.voice.localService;window.calls.push(a.text)}}});
     Object.defineProperty(window,"SpeechSynthesisUtterance",{configurable:true,value:class {constructor(text){this.text=text}}});
   });
@@ -286,12 +409,34 @@ async function api(q) {
   await handset.route("**/api/fahrer/stop",handRequest);
   await handset.goto(process.env.GUARD_BASE_URL+"/api/fahrer/#one");
   await handset.locator("#waiting").waitFor();
+  await handset.locator("#keepAwake").check();
+  await handset.locator("#wakeState").getByText("Aktiv",{exact:true}).waitFor();
+  await handset.evaluate(()=>window.testHandle.release());
+  await handset.locator("#wakeRetry").waitFor();
+  await handset.evaluate(()=>window.rejectLock=true);
+  await handset.locator("#wakeRetry").tap();
+  assert.equal(await handset.locator("#wakeState").innerText(),"Nicht aktiv");
+  await handset.evaluate(()=>window.rejectLock=false);
+  await handset.locator("#wakeRetry").tap();
+  await handset.evaluate(()=>{
+    Object.defineProperty(document,"hidden",{configurable:true,value:true});
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  assert(await handset.evaluate(()=>window.testHandle.released));
+  await handset.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event("visibilitychange"))});
+  await handset.waitForFunction(()=>window.wakeRequests===3);
+
   await handset.locator("#talk").tap();
   await handset.locator("#fuelCalls").uncheck();
   preparing=false;
   await handset.getByText("Anna Test",{exact:true}).waitFor({timeout:5000});
   assert.equal(await handset.locator("#talk").getAttribute("aria-pressed"),"true");
   assert.equal(await handset.locator("#fuelCalls").isChecked(),false);
+  assert.equal(await handset.locator("#wakeState").innerText(),"Aktiv");
+  await handset.locator("#awake summary").tap();
+  await handset.locator("#keepAwake").uncheck();
+  assert(await handset.evaluate(()=>window.testHandle.released));
+  await handset.locator("#awake summary").tap();
   await handset.locator("#radio summary").tap();
   await handset.locator("#talk").tap();
   await handset.locator("#radio summary").tap();
@@ -331,6 +476,25 @@ async function api(q) {
   assert.equal(await handset.locator('#talk').getAttribute('aria-pressed'),'false');
   await handset.locator('#talk').tap();
   assert.deepEqual(await handset.evaluate(()=>window.calls),["Stimmtest. Der Boxenfunk ist bereit.","Boxenfunk bereit"]);
+  await handset.locator("#fuelCalls").check();
+  await handset.locator("#fuelTest").tap();
+  assert.match(await handset.evaluate(()=>window.calls.at(-1)),/3 Runden.*2 Runden tanken/);
+  const announcements=await handset.evaluate(()=>{
+    const d={name:"Anna Test",controller:2,light:0,fuel:4,position:2,strategy:{radio:true,flag:"green"}};
+    const send=(change)=>{Object.assign(d,change);window.raceRadio(structuredClone(d))};
+    const due={state:"due",overdue:0,violations:0,seconds:2,limit:9};
+    send({});window.calls=[];
+    send({fuel:3});send({pit:true,fuel:4});send({fuel:7});send({fuel:15});send({pit:false});
+    send({light:1,pitPenalty:due});send({light:0});
+    send({pitPenalty:{...due,overdue:1,limit:6},fuel:2});
+    send({pit:true,pitPenalty:{...due,state:"repair"}});
+    send({pitPenalty:{...due,state:"invalid",violations:1},fuel:3});
+    send({pitPenalty:{...due,state:"ready",violations:1}});
+    return window.calls;
+  });
+  assert.match(announcements.join("|"),/Tankreserve.*Tankvorgang läuft.*Tank voll.*Tanken beendet.*Bahn gestoppt.*Chaos-Boxenstopp.*Stufe 6.*Reparatur läuft.*ungültig.*Ohne Tanken ausfahren/);
+  assert.equal(announcements.filter(a=>a.includes("Tankvorgang läuft")).length,1);
+  assert(!announcements.slice(5).some(a=>a.includes("Jetzt tanken")));
   await handset.locator('#radio summary').tap();
   await handset.getByRole("button",{name:/Regenreifen/}).tap();
   await handset.getByText(/Box anfahren/).waitFor({timeout:4000});
@@ -423,11 +587,38 @@ async function api(q) {
   assert.deepEqual(result.ids, ["new-0"]);
   assert.equal(result.loadingMore, false);
   ok("stale-responses");
+  await p.evaluate(() => window.renderCase("status"));
+  const popup = p.getByRole("dialog");
+  await popup.getByText(/^v[\d.]+ · CU-USB · \/dev\/ttyUSB0$/).waitFor();
+  await popup.getByText(/CU verbunden · CU-USB/).waitFor();
+  await p.keyboard.press("Escape");
+  await popup.waitFor({state:"hidden"});
+  assert(await p.evaluate(() => window.statusEvents === null));
+  await p.evaluate(() => window.showStatus(true));
+  await popup.getByText(/CU verbunden · CU-USB/).waitFor();
+  assert.equal(await popup.getByText(/CU verbunden/).count(), 1);
+  assert.equal(await popup.getByText(/getrennt/i).count(), 0);
+  await p.evaluate(() => window.statusEvents["cu:status"]({start:0,mode:5}));
+  await popup.getByText(/CU-Status: Bahn freigegeben/).waitFor();
+  await p.evaluate(() => window.changeDevice({socketConnected:false,connectionState:"serverDisconnected"}));
+  await popup.getByText(/Echtzeitverbindung getrennt.*Browser/).waitFor();
+  assert.equal(await popup.getByText(/CU getrennt/).count(), 0);
+  await p.evaluate(() => window.changeDevice({socketConnected:true,connectionState:"live"}));
+  await popup.getByText(/Echtzeitverbindung hergestellt/).nth(1).waitFor();
+  assert.equal(await popup.getByText(/CU verbunden/).count(), 1);
+  await p.evaluate(() => window.changeDevice({deviceAddress:null,connectionState:"cuDisconnected"}));
+  await popup.getByText("CU getrennt", {exact:true}).waitFor();
+  await p.evaluate(() => window.changeDevice({deviceAddress:"AA:BB:CC:DD:EE:FF",connectionState:"live"}));
+  await popup.getByText(/^v[\d.]+ · CU-Bluetooth$/).waitFor();
+  await p.evaluate(() => window.changeDevice({deviceAddress:"SIMULATOR",deviceType:"simulator"}));
+  await popup.getByText(/^v[\d.]+ · Simulator$/).waitFor();
+  ok("status-usb-websocket");
   const plannerState = await fetch(process.env.GUARD_BASE_URL + '/api/addons/track-planner').then(r=>r.json());
   assert(plannerState.data.compatible);
   const enabled = await fetch(process.env.GUARD_BASE_URL+'/api/addons/track-planner',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:true})});
   assert(enabled.ok);
   await p.goto(process.env.GUARD_BASE_URL+'/tracks/test-track');
+  await confirmStartup();
   await p.getByTestId('track-profile-actions').getByRole('button').first().click();
   await p.getByTestId('enable-track-editor').click();
   await p.getByTestId('planner-addon-frame').waitFor();
@@ -438,6 +629,7 @@ async function api(q) {
   assert.equal(await p.getByTestId('planner-addon-host').getByRole('alert').count(),0);
   ok('planner-bridge');
   await p.goto(process.env.GUARD_BASE_URL+'/settings');
+  await confirmStartup();
   await p.getByTestId('settings-voice').waitFor();
   await p.getByTestId('offline-voices').waitFor();
   assert(await p.locator('summary').getByText('Renngeräusche',{exact:true}).isVisible());
@@ -454,6 +646,7 @@ async function api(q) {
   await p.screenshot({path:path.join(out,"settings-preview.png")});
   await p.goto(process.env.GUARD_BASE_URL+"/settings#chaos");
   await p.reload();
+  await confirmStartup();
   await p.locator("details#chaos[open]").waitFor();
   await p.locator("#chaos > summary").click();
   await p.route("**/api/rennzentrale/live",async route=>{
@@ -463,17 +656,22 @@ async function api(q) {
     await route.fulfill({json});
   });
   await p.goto(process.env.GUARD_BASE_URL+"/rennzentrale");
+  await confirmStartup();
   await p.getByText(/2 fehlgeschlagene Abfragen/).waitFor({timeout:6000});
   await p.getByText("CU-Diagnose und Fehlerverlauf",{exact:true}).click();
   await p.getByText(/CU-Zeitüberschreitung · 250 ms/).waitFor();
   await p.unroute("**/api/rennzentrale/live");
   await p.getByRole("button",{name:"Strategie",exact:true}).click();
+  await p.getByLabel("1:1-Rennen · Handregler automatisch angleichen",{exact:true}).check();
+  await p.getByLabel("1:1-Freies Fahren · Handregler automatisch angleichen",{exact:true}).check();
   await p.getByLabel("Reifenverschleiß",{exact:true}).check();
   await p.getByRole("button",{name:"Strategie speichern"}).click();
   await p.getByText("Gespeichert",{exact:true}).first().waitFor();
   assert.equal((await (await fetch(process.env.GUARD_BASE_URL+"/api/rennzentrale")).json()).options.wear,true);
+  assert.equal((await (await fetch(process.env.GUARD_BASE_URL+"/api/rennzentrale")).json()).options.duelPractice,true);
   await p.screenshot({path:path.join(out,"strategie.png")});
   await p.goto(process.env.GUARD_BASE_URL+"/settings");
+  await confirmStartup();
   ok('local-settings');
   assert.equal(await p.getByText(/Ghostcar-Diagnose/).count(),0);
   const controlSummary=p.locator("summary").filter({hasText:"Virtueller Handregler"});
@@ -585,6 +783,7 @@ async function api(q) {
   await p.getByRole("button",{name:"Fahrprofil speichern",exact:true}).click();
   await p.getByText("Fahrprofil gespeichert",{exact:true}).waitFor();
   await p.reload();
+  await confirmStartup();
   await p.getByRole("button",{name:/Dom Test/}).waitFor();
   assert.equal(await p.getByLabel("Fahrerprofil",{exact:true}).inputValue(),pilotId);
   assert.equal(await occupancy.isChecked(), false);
@@ -601,6 +800,7 @@ async function api(q) {
   await p.getByRole("button",{name:"Zuordnung und Profil speichern"}).click();
   await p.getByLabel("Regler zum Anlernen").waitFor();
   await p.reload();
+  await confirmStartup();
   await p.getByLabel("Regler zum Anlernen").selectOption("4");
   assert.equal(await auto.inputValue(),carChoice);
   const pairButton=p.getByRole("button",{name:/Auto anlernen/});
@@ -614,10 +814,11 @@ async function api(q) {
   assert.equal(missing.status,400);
   ok("virtual-driver-car");
   await p.goto(process.env.GUARD_BASE_URL+'/settings');
+  await confirmStartup();
   await p.locator("summary").filter({hasText:"Automatische Chaos"}).click();
   const modeSelect=p.getByLabel("Freigabe der Originalgeschwindigkeit");
   await modeSelect.selectOption("pit");
-  await p.getByLabel("Reparatur starten").selectOption("separate");
+  await p.getByText(/60 %, 40 % und 30 %/).waitFor();
   await p.getByText(/Steigt der Tankstand vor der Ausfahrt/).waitFor();
   await modeSelect.selectOption("lap");
   const extra=p.getByLabel("Zusatzstrafe bei Übertragung");
@@ -638,10 +839,13 @@ async function api(q) {
   assert.equal(savedRules.extraEnabled,true);
   const choice={token:"test-stop",showExtraButton:false,extraEnabled:true,trigger:0,assigned:0,duration:1,transferDuration:4,unit:"Rd.",
     drivers:Array.from({length:6},(_,id)=>({id,name:"Pilot "+(id+1),active:true}))};
+  const {serverId} = await (await fetch(process.env.GUARD_BASE_URL+"/api/bluetooth/status")).json();
+  assert(serverId);
   await p.route("**/api/bluetooth/status",r=>r.fulfill({json:{connected:true,deviceType:"controlUnit",
-    lastStatusAt:Date.now(),serverTime:Date.now(),serverId:"mock",lastStatus:{start:1,mode:5,pit:[],fuel:[]},chaosChoice:choice}}));
+    lastStatusAt:Date.now(),serverTime:Date.now(),serverId,lastStatus:{start:1,mode:5,pit:[],fuel:[]},chaosChoice:choice}}));
   await p.route("**/api/chaos-penalty/assign",r=>r.fulfill({json:{success:true}}));
   await p.reload();
+  await confirmStartup();
   await p.getByText("Auslöser",{exact:true}).waitFor();
   await p.getByRole("button",{name:/Pilot [1-6]/}).nth(5).waitFor();
   assert.equal(await p.getByRole("button",{name:/Pilot [1-6]/}).count(),6);
@@ -652,10 +856,77 @@ async function api(q) {
   assert.equal(await p.getByRole("button",{name:"Zusatzstrafe AN"}).count(),0);
   choice.showExtraButton=true;
   await p.reload();
+  await confirmStartup();
   const toggle=p.waitForRequest(r=>r.url().endsWith("/api/chaos-penalty/extra"));
   await p.getByRole("button",{name:"Zusatzstrafe AN"}).click();
   assert.deepEqual((await toggle).postDataJSON(),{token:"test-stop",enabled:false});
   ok("chaos-transfer");
+  // Drive the real draft editor and the preference API in the isolated database.
+  await p.unroute("**/api/bluetooth/status");
+  const presetApi = async (path, method="GET", body) => {
+    const response = await fetch(process.env.GUARD_BASE_URL + "/api/" + path, {
+      method, headers:{"Content-Type":"application/json"}, body:body && JSON.stringify(body),
+    });
+    const data = await response.json();
+    assert(response.ok && data.success, data.error || path);
+    return data.data;
+  };
+  const draft = await presetApi("sessions","POST",{type:"practice",trackId:"test-track",name:"Vorwahltest"});
+  const draftPath = "sessions/" + draft.id;
+  const slot = {controller:0,gridPos:4,driverId:pilotId};
+  await presetApi(draftPath+"/drivers","PUT",{drivers:[{...slot,carId:"regression-0"}]});
+  await p.goto(process.env.GUARD_BASE_URL+"/race");
+  await confirmStartup();
+  const presetPanel = p.getByTestId("session-section");
+  await presetPanel.getByText("Test 000",{exact:false}).first().waitFor();
+  const checkSlot = async (system,carId) => {
+    await p.getByTestId("controller-preset").filter({hasText:"DIGITAL "+system+" · "+(carId?1:0)+" von 6"}).waitFor();
+    const actual = (await presetApi(draftPath)).drivers;
+    assert.equal(actual.length,1);
+    const {driverId,controller,gridPos,carId:assigned} = actual[0];
+    assert.deepEqual({driverId,controller,gridPos,carId:assigned},{...slot,carId});
+  };
+  await switchScale(124);
+  await checkSlot("124",null);
+  await p.getByRole("button",{name:"Auto nach Bild auswählen · Regler 1",exact:true}).click();
+  await p.getByRole("dialog").getByRole("button",{name:/Test 124/}).click();
+  await checkSlot("124","regression-scale-24");
+  await switchScale(132);
+  await checkSlot("132","regression-0");
+  await p.reload();
+  assert.equal(await storedScale(), "1:32");
+  await startup.waitFor();
+  await p.getByTestId("startup-124").click();
+  assert.equal(await storedScale(), "1:32");
+  assert.equal((await presetApi(draftPath)).drivers[0].carId, "regression-0");
+  await p.getByTestId("startup-132").click();
+  await confirmStartup(132);
+  await checkSlot("132","regression-0");
+  await switchScale(124, "escape");
+  await checkSlot("132","regression-0");
+  ok("digital-voltage-confirmation");
+  await switchScale(124);
+  await checkSlot("124","regression-scale-24");
+  await p.screenshot({path:out+"/controller-presets.png"});
+  await presetPanel.locator("tbody tr").first().getByRole("combobox").nth(1).click();
+  await p.getByRole("option",{name:"---",exact:true}).click();
+  await checkSlot("124",null);
+  await switchScale(132);
+  await checkSlot("132","regression-0");
+  await switchScale(124);
+  await checkSlot("124",null);
+  ok("controller-scale-restore");
+  // A fresh server process must require confirmation even in a reused tab.
+  await p.route("**/api/bluetooth/status",r=>r.fulfill({json:{
+    connected:false, serverTime:Date.now(), serverId:"simulated-restart"
+  }}));
+  await p.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  await startup.waitFor();
+  assert.equal(await presetPanel.count(),0);
+  assert.equal(await storedScale(),"1:24");
+  await confirmStartup(132);
+  await checkSlot("132","regression-0");
+  ok("startup-voltage-confirmation");
   assert.equal(errors.length, 0, errors.join("\n"));
   await browser.close();
 

@@ -1,3 +1,4 @@
+import { duelPair, sampleDuel } from "./duel.js";
 import {speedLimit} from "./raceSafety.js";
 export const defaults = {
   enabled: false,
@@ -57,6 +58,7 @@ export class RaceEvents {
     this.reset();
   }
   reset() {
+    this.duel = null;
     this.cars = new Map();
     this.session = null;
     this.last = null;
@@ -112,7 +114,7 @@ export class RaceEvents {
   get s() {
     return this.sync.sessionService;
   }
-  get managed(){return this.enabled||!!(this.sync.desk?.isLive&&(this.sync.desk.options.wear||this.sync.desk.options.safety))}
+  get managed(){return !!this.duel || Array.from(this.cars.values()).some(c => c.changed || c.pending) || !!duelPair(this.sync) || this.enabled||!!(this.sync.desk?.isLive&&(this.sync.desk.options.wear||this.sync.desk.options.safety))}
   get enabled() {
     return (
       this.rules.enabled &&
@@ -136,12 +138,17 @@ export class RaceEvents {
     const c=this.cars.get(id);
     if(c){ c.lastApplied=value; c.changed=value!==c.base; }
   }
+  duelLimit(id) {
+    const c = this.cars.get(id);
+    return c && this.duel?.id === id && this.duel.steps && this.session === this.s.activeSessionId
+      ? Math.max(1, c.base - this.duel.steps) : null;
+  }
   cap(id,value){
     const c=this.cars.get(id);
     const base=c?.base??this.sync.chaos?.cars.get(id)?.original??value;
     const restricted=c&&this.session===this.s.activeSessionId&&(c.fault||(this.raining&&!c.wet));
     return speedLimit(value,restricted?Math.max(1,Math.floor(base*this.rules.percent/100)):null,
-      this.sync.desk?.limit(id,base), c?.external);
+      this.sync.desk?.limit(id,base), c?.external, this.duelLimit(id));
   }
   options(c) {
     const keys = [];
@@ -203,6 +210,7 @@ export class RaceEvents {
       remaining: c.task ? Math.ceil(this.duration(c.task) - c.ms / 1000) : null,
       limit,
       base: c.base,
+      duel: limit < c.base && limit === this.duelLimit(id),
       error: c.error || false,
       pending: !!c.pending,
       message: c.message || null,
@@ -270,6 +278,10 @@ export class RaceEvents {
       return;
     }
     if (!sensors && this.cars.size && (this.enabled||this.sync.desk?.options.wear)) this.end();
+    const pair = duelPair(this.sync);
+    const clear = dt > 0 && pair && ![pair.human, pair.bot].some(({controller: id}) =>
+      status.pit?.[id] || status.pitUncertain?.[id] || this.sync.chaos?.cars.has(id));
+    this.duel = sampleDuel(this.duel, pair, now, clear);
     if (sensors) this.elapsed += dt;
     for (const [id, c] of this.cars)
       if (
@@ -288,7 +300,7 @@ export class RaceEvents {
       if (!c) {
         if (this.ended&&!this.sync.desk?.options.safety) continue;
         const base = chaos?.original ?? cu.speedLevels?.get(id);
-        if ((!sensors&&!this.sync.desk?.options.safety) || !Number.isInteger(base) || base < 1 || base > 10)
+        if ((!sensors&&!this.sync.desk?.options.safety && this.duel?.id !== id) || !Number.isInteger(base) || base < 1 || base > 10)
           continue;
         c = {
           id,

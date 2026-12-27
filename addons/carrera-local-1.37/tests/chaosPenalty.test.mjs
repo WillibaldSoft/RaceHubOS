@@ -101,33 +101,48 @@ test("repeat does not compound; two full laps, bounce ignored, actual previous s
   assert.deepEqual(writes.at(-1), [0, 7]);
   assert.equal(p.cars.size, 0);
 });
-test("repair needs uninterrupted pit time; optional fuel rise", async () => {
-  for (const triggerMode of ["pit", "fuel"]) {
-    const { trigger, status, p, writes } = setup({
-      mode: "pit",
-      trigger: triggerMode,
-      repairSeconds: 2,
-    });
-    await trigger();
-    status();
-    await flush();
-    status(0, true, 1);
-    assert.equal(p.cars.get(0).repair != null, triggerMode === "pit");
-    status(0, true, 2);
-    status(0, false, 2);
-    status(0, true, 2, 3000);
-    status(0, true, 3);
-    status(0, true, 3);
-    assert.equal(writes.length, 1);
-    status(0, true, 3);
-    status(0, true, 3);
-    status(0, true, 3);
-    await flush();
-    assert.deepEqual(writes, [
-      [0, 4],
-      [0, 8],
-    ]);
+test("Auch ältere Boxenregeln erlauben kein Tanken bei der Reparatur", async () => {
+  for (const triggerMode of ["pit","fuel","separate"]) {
+    const {trigger,status,p,writes}=setup({mode:"pit",trigger:triggerMode,repairSeconds:2});
+    await trigger();status();await flush();
+    status(0,true,1);
+    assert.ok(p.view()[0].repairing);
+    status(0,true,2);
+    for(let i=0;i<5;i++)status(0,true,2);
+    assert.equal(p.view()[0].pitPenalty.state,"invalid");
+    status(0,false,2);
+    assert.equal(p.view()[0].pitPenalty.violations,1);
+    assert.equal(writes.length,1);
+    for(let i=0;i<5;i++)status(0,true,2);
+    assert.equal(p.view()[0].pitPenalty.state,"ready");
+    status(0,false,2);await flush();
+    assert.deepEqual(writes,[[0,4],[0,8]]);
   }
+});
+test("Offene Reparatur begrenzt nur vollständige Runden und bleibt bis zur sauberen Ausfahrt",async()=>{
+ const {trigger,status,p,writes,line,drivers}=setup({mode:"pit",percent:90,repairSeconds:1});
+ drivers[0].totalLaps=2;
+ await trigger();status();await flush();
+ await line(1000);await line(1010);await line(4000);
+ assert.equal(p.view()[0].pitPenalty.overdue,0);
+ for(const t of [9000,15000,23000,31000]){
+   drivers[0].totalLaps++;await line(t);
+ }
+ assert.deepEqual(writes,[[0,7],[0,4],[0,3],[0,2]]);
+ assert.equal(p.view()[0].pitPenalty.overdue,4);
+ status(0,true);status(0,true,1,1000);await flush();
+ assert.equal(writes.length,4);
+ status(0,false);await flush();
+ assert.deepEqual(writes.at(-1),[0,8]);
+});
+test("Boxenfrist hebt niedrige Limits nicht an und ignoriert Chaos und Zwischenzeit",async()=>{
+ const {trigger,status,p,writes,line,sync}=setup({mode:"pit",percent:20});
+ await trigger();await line(1000);status();await flush();
+ await line(2000);await sync.handleTimerEvent({controller:0,sector:2,timestamp:4000});
+ assert.equal(p.view()[0].pitPenalty.overdue,0);
+ await line(8000);
+ assert.equal(p.view()[0].pitPenalty.overdue,1);
+ assert.deepEqual(writes,[[0,1]]);
 });
 test("no penalty for ordinary CU start, late confirmation, unknown slot, practice, finished driver or simulator", async () => {
   const { trigger, status, p, writes, s, cu, drivers } = setup({
@@ -244,6 +259,8 @@ test("driver badge counts down only during a continuous repair", async () => {
   assert.equal(p.view()[0].repairing, false);
   status(0, true);
   for (let i = 0; i < 20; i++) status(0, true);
+  assert.ok(p.view()[0].pitPenalty.state==="ready");
+  status(0,false);
   await flush();
   assert.deepEqual(p.view(), []);
 });
@@ -400,6 +417,8 @@ test("custom repair duration and release after actual pit time", async () => {
   for (let i = 0; i < 12; i++) status(0, true, 1, 1000);
   assert.equal(p.view()[0].remainingSeconds, 1);
   status(0, true, 1, 1000);
+  assert.equal(p.view()[0].pitPenalty.state,"ready");
+  status(0,false);
   await flush();
   assert.deepEqual(writes, [
     [0, 4],
@@ -680,5 +699,21 @@ test("Virtuelle Fahrer können nur Rundenstrafen übernehmen", async () => {
     assert.equal(choice.drivers[1].active, mode === "lap");
     assert.equal(p.monitor.assign(choice.token, 3), mode === "lap");
     assert.equal(p.cars.has(3), mode === "lap");
+  }
+});
+
+test("Virtuelles Fehler-Chaos nennt den Auslöser auch bei ausgeschlossener Boxenstrafe", async () => {
+  const {PhoneChaos} = await import("../server/phone/chaos.js");
+  for (const mode of ["lap","pit"]) {
+    const {sync,s,drivers,p,cu,status} = setup({mode,race:true});
+    drivers[1].driverId = "Fritz";
+    sync.bots = {profiles:new Map([["Fritz",{mode:"track"}]]),status() {}};
+    sync.phoneChaos = new PhoneChaos(s,sync);
+    cu.chaosStop = async guard => { assert(guard()); };
+    assert(sync.phoneChaos.vehicleFault(drivers[1],"R4"));
+    status(1);
+    assert.equal(p.monitor.manual()?.trigger,3);
+    assert.equal(p.cars.has(3),mode==="lap");
+    assert.equal(p.cars.has(0),false);
   }
 });

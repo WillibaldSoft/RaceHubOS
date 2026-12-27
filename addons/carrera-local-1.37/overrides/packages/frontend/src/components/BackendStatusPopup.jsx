@@ -2,7 +2,7 @@ import { cuStartState } from "@racehubos/shared";
 import { formatDecimal } from "@addon/source/packages/frontend/src/lib/formatDecimal.js";
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { io } from "socket.io-client";
+import { useDevice, SIMULATOR_ADDRESS } from "../context/DeviceContext";
 import { Server, Zap, Wifi, WifiOff, Trash2 } from "lucide-react";
 import {
   Sheet,
@@ -15,7 +15,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 const API_URL = import.meta.env.VITE_API_URL || "";
-const WS_URL = import.meta.env.VITE_WS_URL || "";
 
 const LOG_TYPES = ["info", "warn", "error", "debug"];
 
@@ -38,43 +37,58 @@ function cuStateLabel(t, start) {
 export default function BackendStatusPopup({ isOpen, onClose }) {
   const { t, i18n } = useTranslation("layout");
   const [backendStatus, setBackendStatus] = useState(null);
-  const [cuStatus, setCuStatus] = useState(null);
+  const {
+    deviceAddress,
+    deviceType,
+    connectionState,
+    socketConnected,
+    subscribeDeviceEvents,
+  } = useDevice();
+  const simulator =
+    deviceType === "simulator" || deviceAddress === SIMULATOR_ADDRESS;
+  const usb = deviceAddress?.startsWith("usb:");
+  const deviceLabel = simulator
+    ? t("glossary:simulator")
+    : usb
+      ? `${t("footer.cu")}-USB · ${deviceAddress.slice(4)}`
+      : deviceAddress
+        ? t("statusPopup.cuBluetooth")
+        : t("glossary:system.controlUnit");
+  const cuOnline = connectionState !== "cuDisconnected";
+  const lastSocket = useRef(null);
+  const lastDevice = useRef(null);
   const [simulatorStatus, setSimulatorStatus] = useState(null);
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
   const logsEndRef = useRef(null);
   const logsContainerRef = useRef(null);
-  const socketRef = useRef(null);
   const [autoScroll, setAutoScroll] = useState(true);
 
   useEffect(() => {
     if (!isOpen) return;
 
+    const controller = new AbortController();
+    const read = async (path) => {
+      const res = await fetch(API_URL + path, {
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    };
     const fetchStatus = async () => {
       setLoading(true);
       try {
-        const [healthRes, btRes, simRes] = await Promise.all([
-          fetch(`${API_URL}/health`),
-          fetch(`${API_URL}/api/bluetooth/status`),
-          fetch(`${API_URL}/api/simulator`),
+        const [health, sim] = await Promise.all([
+          read("/health"),
+          simulator ? read("/api/simulator") : null,
         ]);
-        const [health, bt, sim] = await Promise.all([
-          healthRes.json(),
-          btRes.json(),
-          simRes.json(),
-        ]);
+        if (controller.signal.aborted) return;
         setBackendStatus(health);
-        setCuStatus(bt);
         setSimulatorStatus(sim);
-        addLog(
-          "info",
-          t("statusPopup.logs.backendStatus", {
-            status: health.status,
-            version: health.version,
-          }),
-        );
-        if (sim.isMockDevice) {
+        addLog("info", t("statusPopup.logs.backendStatus", health));
+        if (sim) {
           addLog(
             "info",
             t("statusPopup.logs.simulatorMode", {
@@ -83,88 +97,114 @@ export default function BackendStatusPopup({ isOpen, onClose }) {
                 : t("glossary:status.stopped"),
             }),
           );
-        } else if (bt.connected) {
-          addLog("info", t("statusPopup.logs.cuConnected"));
-        } else {
-          addLog("warn", t("statusPopup.logs.cuNotConnected"));
         }
       } catch (error) {
+        if (controller.signal.aborted) return;
         addLog(
           "error",
           t("statusPopup.logs.backendError", { message: error.message }),
         );
         setBackendStatus(null);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
-    fetchStatus();
-  }, [isOpen, t]);
+    void fetchStatus();
+    return () => controller.abort();
+  }, [isOpen, simulator, socketConnected, t]);
+
+  useEffect(() => {
+    if (!isOpen || lastSocket.current === socketConnected) return;
+    lastSocket.current = socketConnected;
+    const message = t(
+      socketConnected
+        ? "statusPopup.logs.wsConnected"
+        : "statusPopup.logs.wsDisconnected",
+    );
+    addLog(socketConnected ? "info" : "warn", `${message} (Browser ↔ Server)`);
+  }, [isOpen, socketConnected, t]);
+
+  useEffect(() => {
+    // Socket loss alone says nothing about the server's physical CU connection.
+    if (!isOpen || !socketConnected) return;
+    const current = simulator
+      ? "simulator"
+      : cuOnline
+        ? deviceAddress || "cu"
+        : "offline";
+    if (lastDevice.current === current) return;
+    const previous = lastDevice.current;
+    lastDevice.current = current;
+    if (simulator) return;
+    if (cuOnline)
+      addLog("info", `${t("statusPopup.logs.cuConnected")} · ${deviceLabel}`);
+    else
+      addLog(
+        "warn",
+        t(
+          previous
+            ? "statusPopup.logs.cuDisconnected"
+            : "statusPopup.logs.cuNotConnected",
+        ),
+      );
+  }, [
+    isOpen,
+    socketConnected,
+    simulator,
+    cuOnline,
+    deviceAddress,
+    deviceLabel,
+    t,
+  ]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const socket = io(WS_URL, {
-      transports: ["websocket", "polling"],
-      reconnection: true,
+    return subscribeDeviceEvents({
+      "cu:status": (status) => {
+        if (status.start == null) return;
+        addLog(
+          "debug",
+          t("statusPopup.logs.cuStatus", {
+            state: cuStateLabel(t, status.start),
+            mode: status.mode,
+          }),
+        );
+      },
+      "cu:timer": (data) =>
+        addLog(
+          "debug",
+          t("statusPopup.logs.timer", {
+            kind: data.isFinishLine
+              ? t("statusPopup.logs.timerFinish")
+              : t("statusPopup.logs.timerSector", { sector: data.sector }),
+            controller: data.controller,
+            lapTime: data.lapTime,
+          }),
+        ),
+      "lap:completed": (lap) =>
+        addLog(
+          "info",
+          t("statusPopup.logs.lap", {
+            label: lap.driver?.name || `Ctrl ${lap.controller}`,
+            time: formatDecimal(lap.lapTime / 1000),
+          }),
+        ),
+      "session:started": ({ sessionId }) =>
+        addLog(
+          "info",
+          t("statusPopup.logs.sessionStarted", {
+            id: sessionId.substring(0, 8),
+          }),
+        ),
+      "session:stopped": ({ sessionId }) =>
+        addLog(
+          "info",
+          t("statusPopup.logs.sessionStopped", {
+            id: sessionId.substring(0, 8),
+          }),
+        ),
     });
-    socketRef.current = socket;
-
-    socket.on("connect", () =>
-      addLog("info", t("statusPopup.logs.wsConnected")),
-    );
-    socket.on("disconnect", () =>
-      addLog("warn", t("statusPopup.logs.wsDisconnected")),
-    );
-    socket.on("cu:connected", () =>
-      addLog("info", t("statusPopup.logs.cuConnected")),
-    );
-    socket.on("cu:disconnected", () =>
-      addLog("warn", t("statusPopup.logs.cuDisconnected")),
-    );
-    socket.on("cu:status", (status) => {
-      addLog(
-        "debug",
-        t("statusPopup.logs.cuStatus", {
-          state: cuStateLabel(t, status.start),
-          mode: status.mode,
-        }),
-      );
-    });
-    socket.on("cu:timer", (data) =>
-      addLog(
-        "debug",
-        t("statusPopup.logs.timer", {
-          kind: data.isFinishLine
-            ? t("statusPopup.logs.timerFinish")
-            : t("statusPopup.logs.timerSector", { sector: data.sector }),
-          controller: data.controller,
-          lapTime: data.lapTime,
-        }),
-      ),
-    );
-    socket.on("lap:completed", (lap) =>
-      addLog(
-        "info",
-        t("statusPopup.logs.lap", {
-          label: lap.driver?.name || `Ctrl ${lap.controller}`,
-          time: formatDecimal(lap.lapTime / 1000),
-        }),
-      ),
-    );
-    socket.on("session:started", ({ sessionId }) =>
-      addLog(
-        "info",
-        t("statusPopup.logs.sessionStarted", { id: sessionId.substring(0, 8) }),
-      ),
-    );
-    socket.on("session:stopped", ({ sessionId }) =>
-      addLog(
-        "info",
-        t("statusPopup.logs.sessionStopped", { id: sessionId.substring(0, 8) }),
-      ),
-    );
-    return () => socket.disconnect();
-  }, [isOpen, t]);
+  }, [isOpen, subscribeDeviceEvents, t]);
 
   const handleScroll = () => {
     if (!logsContainerRef.current) return;
@@ -196,26 +236,34 @@ export default function BackendStatusPopup({ isOpen, onClose }) {
         : t("glossary:status.disconnected"),
     },
     {
-      label: simulatorStatus?.isMockDevice
+      label: simulator
         ? t("glossary:simulator")
         : t("glossary:system.controlUnit"),
       icon: Zap,
-      ok: simulatorStatus?.isMockDevice
-        ? simulatorStatus.running
-        : cuStatus?.connected,
-      detail: simulatorStatus?.isMockDevice
-        ? simulatorStatus.running
-          ? t("glossary:status.running")
-          : t("glossary:status.stopped")
-        : cuStatus?.connected
-          ? t("glossary:status.connected")
-          : t("glossary:status.disconnected"),
+      ok: !socketConnected
+        ? null
+        : simulator
+          ? simulatorStatus?.running
+          : cuOnline,
+      detail: !socketConnected
+        ? t("footer.unknown")
+        : simulator
+          ? t(
+              simulatorStatus?.running
+                ? "glossary:status.running"
+                : "glossary:status.stopped",
+            )
+          : t(
+              cuOnline
+                ? "glossary:status.connected"
+                : "glossary:status.disconnected",
+            ),
     },
     {
       label: t("glossary:system.websocket"),
-      icon: socketRef.current?.connected ? Wifi : WifiOff,
-      ok: socketRef.current?.connected,
-      detail: socketRef.current?.connected
+      icon: socketConnected ? Wifi : WifiOff,
+      ok: socketConnected,
+      detail: socketConnected
         ? t("glossary:status.connected")
         : t("glossary:status.disconnected"),
     },
@@ -234,9 +282,7 @@ export default function BackendStatusPopup({ isOpen, onClose }) {
           </SheetTitle>
           <SheetDescription>
             {backendStatus ? `v${backendStatus.version}` : "..."} ·{" "}
-            {simulatorStatus?.isMockDevice
-              ? t("glossary:simulator")
-              : t("statusPopup.cuBluetooth")}
+            {deviceLabel}
           </SheetDescription>
         </SheetHeader>
 
@@ -249,7 +295,7 @@ export default function BackendStatusPopup({ isOpen, onClose }) {
             >
               <div className="flex items-center gap-1.5 mb-1">
                 <div
-                  className={`size-1.5 rounded-full ${s.ok ? "bg-green-500" : "bg-red-500"}`}
+                  className={`size-1.5 rounded-full ${s.ok == null ? "bg-muted-foreground" : s.ok ? "bg-green-500" : "bg-red-500"}`}
                 />
                 <span className="text-xs font-medium truncate">{s.label}</span>
               </div>

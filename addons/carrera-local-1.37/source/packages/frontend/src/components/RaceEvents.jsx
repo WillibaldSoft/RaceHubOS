@@ -175,7 +175,7 @@ export function EventBoard({ session, entries = [] }) {
         ? job(c) + " · noch " + c.remaining + " s · stehen bleiben"
         : c.task
           ? job(c) + " vorgemerkt · Box anfahren"
-          : c.fault || "Reifen prüfen";
+          : c.fault || (c.duel ? "Duell · Tempo "+c.limit+"/"+c.base : "Reifen prüfen");
   async function send(action, body = {}) {
     if (
       busy ||
@@ -212,12 +212,15 @@ export function EventBoard({ session, entries = [] }) {
                 ? " · " + state.cars[0].rainLeft + " s"
                 : "")
             : "Trocken"}
-        {attention.map((c) => " · " + name(c) + " – " + label(c)).join("")}
+        {attention.length > 1
+          ? " · " + attention.length + " Fahrer mit Hinweisen" + (attention.some(c=>c.error) ? " · CU prüfen" : "")
+          : attention.map((c) => " · " + name(c) + " – " + label(c)).join("")}
         <span className="ml-2 underline">Boxenservice</span>
       </summary>
       {state.cars.map((c) => (
         <div key={c.id} className="mt-2 flex flex-wrap items-center gap-2">
-          <strong>{name(c)}</strong> · {c.tyres}{" "}
+          <strong>{name(c)}</strong> · {c.tyres}
+          {attention.includes(c) && <span>{label(c)}</span>}{" "}
           {c.limit < c.base && "· Limit " + c.limit + "/" + c.base}{" "}
           {c.pending && "· CU ausstehend"}
           {c.options.map((o) => (

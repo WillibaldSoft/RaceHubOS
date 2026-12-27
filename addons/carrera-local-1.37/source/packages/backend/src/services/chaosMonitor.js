@@ -161,7 +161,7 @@ export class ChaosMonitor {
     this.stop.trigger = id;
     this.signal = null;
     this.log(message, id, delay);
-    this.select(id);
+    if (!this.select(id) && this.owner.pitExcluded(id)) this.stop.claimed = true;
   }
   receive(id, timestamp) {
     const o = this.owner,
@@ -237,7 +237,7 @@ export class ChaosMonitor {
         !signal.ambiguous &&
         signal.session === o.sync.sessionService.activeSessionId &&
         now - signal.at <= windowMs &&
-        o.driver(signal.id)
+        (o.driver(signal.id) || (signal.vehicleFault && o.pitExcluded(signal.id)))
       ) {
         this.match(
           signal.id,

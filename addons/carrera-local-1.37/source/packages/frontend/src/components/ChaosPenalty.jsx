@@ -87,6 +87,7 @@ export function ChaosControl() {
         if (e.key === " ") e.stopPropagation();
       }}
     >
+      {chaosChoice && chaosWarning?.message && <p className="font-semibold text-amber-300">{chaosWarning.message}</p>}
       {chaosChoice ? (
         <>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
@@ -372,45 +373,19 @@ export function ChaosSettings() {
                     1,
                     600,
                   )}
-                  <label className="block">
-                    Reparatur starten
-                    <select
-                      className={field}
-                      value={rules.trigger}
-                      onChange={(e) => change("trigger", e.target.value)}
-                    >
-                      <option value="separate">
-                        Automatisch bei Einfahrt · Tanken erst beim nächsten
-                        Stopp
-                      </option>
-                      <option value="pit">Bei erkanntem Boxenaufenthalt</option>
-                      <option value="fuel">
-                        Beim ersten Tankanstieg in der Box
-                      </option>
-                    </select>
-                  </label>
-                  {rules.trigger === "separate" && (
-                    <p>
-                      Bei Einfahrt startet die Reparatur automatisch. Die CU
-                      kann die Weichentaste nicht sperren. Steigt der Tankstand
-                      vor der Ausfahrt, zählt der Stopp nicht. Nach Ablauf der
-                      Reparaturzeit ohne Tanken ausfahren. Erst dann wird die
-                      Geschwindigkeit freigegeben.
-                    </p>
-                  )}
-                  {rules.trigger === "fuel" && (
-                    <p>
-                      Mit der Weichentaste tanken. Bei vollem Tank ist kein
-                      Anstieg erkennbar. Dauerhaftes Drücken kann die CU nicht
-                      bestätigen.
-                    </p>
-                  )}
                   <p>
-                    Das Boxensignal muss bis zum Ablauf bestehen bleiben.
-                    Ausfahrt oder Chaos setzt die Reparatur zurück.
+                    Reparatur automatisch bei Einfahrt. Weichentaste loslassen.
+                    Steigt der Tankstand vor der Ausfahrt, zählt der Stopp nicht.
+                    Die CU kann die Taste nicht einzeln sperren. Erst beim nächsten Besuch tanken.
                   </p>
-                  {(!(cuStatus?.mode & 4) ||
-                    (rules.trigger === "fuel" && !(cuStatus?.mode & 1))) && (
+                  <p>
+                    Ab der ersten Zieldurchfahrt zählen volle Runden ohne Reparatur.
+                    Nach 1, 2 und 3 Runden gelten höchstens 60 %, 40 % und 30 % des
+                    Originaltempos. Niedrigere Grenzen bleiben bestehen.
+                    Die Freigabe erfolgt nach Ablauf der Reparaturzeit bei der Ausfahrt.
+                  </p>
+                  {number("minLapMs", "Mindestzeit pro Runde in ms (0–600000)", 0, 600000)}
+                  {!(cuStatus?.mode & 4) && (
                     <p className="text-amber-600">
                       Aktuell fehlt das erforderliche Boxen- oder Tanksignal.
                     </p>

@@ -1297,3 +1297,112 @@ test("Handy erneuert nicht den Kontakt zum Bedienfenster", async () => {
   assert(!b.active);
   assert.match(b.reason, /Bedienfenster/);
 });
+test("Fritz: Motorreparatur und Ausfahrt zählen getrennt von 20 Sekunden ohne Streckensensor",async()=>{
+  for (const stuck of [false,true]) {
+    const {b,sync,arm,tick}=setup();
+    b.profiles.delete("5");
+    Object.assign(b.profiles.get("0"),{autoFuel:true,curve:10,straight:14,k1:8});
+    const owner=await arm();
+    const job={task:"engine",working:false,ms:0};
+    sync.desk={options:{autoService:true},throttle:(_,g)=>g};
+    sync.raceEvents={cars:new Map([[0,job]])};
+    Object.assign(sync.cuStatus,{mode:5,pit:[false],fuel:[13]});
+    const step=async()=>{b.heartbeat(owner);tick(100);await settled()};
+    await step();
+    const car=b.cars[0];
+    car.at=-12000;
+    sync.cuStatus.pit[0]=true;
+    await step();
+    assert.equal(car.gas,0);
+    job.working=true;
+    for(let i=0;i<100 && b.active;i++){
+      if(!stuck)job.ms+=100;
+      await step();
+    }
+    if(stuck){
+      assert.match(b.reason,/Boxenservice ohne Fortschritt/);
+      continue;
+    }
+    assert(b.active);
+    job.task=null;
+    job.working=false;
+    await step();
+    assert.equal(car.gas,6);
+    sync.cuStatus.pit[0]=false;
+    for(let i=0;i<45;i++)await step();
+    assert(b.active);
+    assert.equal(car.at,-12000);
+    for(let i=0;i<160 && b.active;i++)await step();
+    assert.match(b.reason,/20 s ohne Sensor/);
+    await b.stop("Ende");
+  }
+});
+
+test("Fahrzeugfehler stoppt alle einmal und setzt Sensorzeiten erst mit Startampel neu", async () => {
+  for (const fail of [false,true]) {
+    const {b, sync, sent, arm, tick} = setup();
+    const s = sync.sessionService;
+    s.getDriverByController = id => s.sessionDrivers.find(d => d.controller === id);
+    s.isActive = () => true;
+    sync.bots = b;
+    sync.phoneChaos = new PhoneChaos(s, sync);
+    let presses = 0;
+    sync.source.chaosStop = async guard => {
+      assert(guard());
+      presses++;
+      if (fail) throw Error("USB");
+    };
+    await arm(); tick(50); await settled();
+    const light = n => {
+      sync.lastStatusAt = Date.now();
+      sync.cuStatus.start = n;
+      tick(100);
+      sync.phoneChaos.status(sync.cuStatus);
+    };
+    light(0); await settled();
+    b.cars.find(c => c.id === 5).at = -21000;
+    light(0); await settled();
+    assert.equal(presses,1);
+    assert.equal(sent.at(-1),"C000000000000");
+    assert(!b.active);
+    assert.match(b.faultWarning.message,/Regler 6.*20 s ohne Sensor/);
+    light(0); light(2);
+    assert(!b.autoReady());
+    await assert.rejects(arm());
+    light(1);
+    assert.match(b.faultWarning.message,/START/);
+    light(2);
+    assert(b.autoReady());
+    await b.arm({session:"s",nonce:b.nonce},true);
+    for(const n of [3,4,5,6,7]) light(n);
+    assert.equal(sent.at(-1),"C000000000000");
+    light(0); await settled();
+    assert.equal(b.faultWarning,null);
+    assert.equal(b.reason,"");
+    assert(b.active);
+    assert.equal(presses,1);
+    await b.stop("Ende");
+  }
+});
+test("Tankfehler löst Chaos aus, unbestätigte Reglerrückgabe sperrt die Weiterfahrt", async () => {
+  const {b, sync, arm, tick} = setup();
+  const s = sync.sessionService;
+  s.getDriverByController = id => s.sessionDrivers.find(d => d.controller === id);
+  sync.bots = b;
+  sync.phoneChaos = new PhoneChaos(s, sync);
+  let presses = 0;
+  sync.source.chaosStop = async guard => { assert(guard()); presses++; };
+  b.profiles.get("0").autoFuel = true;
+  await arm(); tick(50); await settled();
+  sync.source.controllerFrame = async () => { throw Error("USB"); };
+  b.cars[0].tank = {phase:"fill"};
+  sync.lastStatusAt = Date.now();
+  tick(100); await settled();
+  assert.equal(presses,1);
+  assert.match(b.reason,/Tankstopp unterbrochen/);
+  assert(b.releaseFailed);
+  sync.cuStatus.start = 1; tick(100);
+  sync.cuStatus.start = 2; tick(100);
+  assert(!b.autoReady());
+  await assert.rejects(arm());
+});

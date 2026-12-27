@@ -1,3 +1,4 @@
+import "@addon/source/packages/frontend/src/components/race/liveBoard.css";
 import { SessionStatus } from "@racehubos/shared";
 import SectorTimingPanel from "@addon/source/packages/frontend/src/components/race/SectorTimingPanel.jsx";
 import PitAdvicePanel from "@addon/source/packages/frontend/src/components/race/PitAdvicePanel.jsx";
@@ -38,14 +39,7 @@ export default function SessionLeaderboard({
   // One grid for all rows (each row a subgrid): every column takes its widest value, so they all line up:
   // position, name, photo, car, number and car (the rest of the width), then laps, best, last and gap.
   return (
-    <div className="flow-root">
-      {[SessionStatus.ACTIVE, SessionStatus.FINISHING].includes(
-        sessionStatus,
-      ) && (
-        <PitAdvicePanel
-          entries={withPositions(sortEntries(entries, sortBy), sortBy)}
-        />
-      )}
+    <div className="flow-root" data-live-board={sessionStatus !== SessionStatus.FINISHED ? entries.length : undefined}>
       <div className="@container overflow-x-auto -m-3 p-3">
         <div className="relative grid grid-cols-[repeat(4,auto)_minmax(0,1fr)_repeat(4,auto)] gap-y-2 gap-x-1.5 @3xl:gap-x-2 @5xl:gap-x-4 @6xl:gap-x-6 min-w-[29rem]">
           <AnimatePresence mode="popLayout">
@@ -65,6 +59,13 @@ export default function SessionLeaderboard({
           </AnimatePresence>
         </div>
       </div>
+      {[SessionStatus.ACTIVE, SessionStatus.FINISHING].includes(
+        sessionStatus,
+      ) && (
+        <PitAdvicePanel
+          entries={withPositions(sortEntries(entries, sortBy), sortBy)}
+        />
+      )}
       {showSectors && (
         <SectorTimingPanel
           entries={withPositions(sortEntries(entries, sortBy), sortBy)}

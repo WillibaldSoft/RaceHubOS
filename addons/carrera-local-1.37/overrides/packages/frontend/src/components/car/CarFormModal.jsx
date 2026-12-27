@@ -1,3 +1,4 @@
+import { useDigitalScale } from "@addon/source/packages/frontend/src/lib/digitalScale.js";
 import CatalogSourceLookup from "@addon/source/packages/frontend/src/components/car/CatalogSourceLookup.jsx";
 import { useTranslation } from "react-i18next";
 import { Car } from "lucide-react";
@@ -23,6 +24,7 @@ import CarLevelField from "./CarLevelField";
 /** Create a car, or edit `car`: identity, categories, picture, colour, Control Unit settings and specs. */
 export default function CarFormModal({ car, onClose }) {
   const { t } = useTranslation("cars");
+  const scale = useDigitalScale();
   const categories = useDivisions(DivisionScope.CAR);
   const { formData, setFormData, setField, setError, formProps } =
     useEntityForm({
@@ -41,7 +43,10 @@ export default function CarFormModal({ car, onClose }) {
         img: car?.img || "",
         divisionIds: car?.divisions?.map((division) => division.id) ?? [],
         ...Object.fromEntries(
-          CAR_SPECS.map((field) => [field, car?.[field] ?? ""]),
+          CAR_SPECS.map((field) => [
+            field,
+            car?.[field] ?? (!car && field === "scale" ? scale : ""),
+          ]),
         ),
       },
       savedMessage: t("form.saved"),

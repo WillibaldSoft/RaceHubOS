@@ -37,6 +37,17 @@ export function DeviceProvider({ children }) {
   const lastEventRef = useRef(0);
   const lastRefreshRef = useRef(0);
 
+  // Consumers can listen without owning or disconnecting the shared socket.
+  const subscribeDeviceEvents = useCallback((handlers) => {
+    const socket = socketRef.current;
+    if (!socket) return;
+    const entries = Object.entries(handlers);
+    for (const [event, handler] of entries) socket.on(event, handler);
+    return () => {
+      for (const [event, handler] of entries) socket.off(event, handler);
+    };
+  }, []);
+
   const applyStatus = useCallback((message) => {
     if (message?.diagnosis) setDiagnosis(message.diagnosis);
     const receivedAt = Date.now();
@@ -308,6 +319,7 @@ export function DeviceProvider({ children }) {
 
   const value = {
     // State
+    serverId: device.serverId,
     raceEvents: device.raceEvents,
     chaosPenalties: device.chaosPenalties || [],
     chaosChoice: device.chaosChoice,
@@ -333,6 +345,7 @@ export function DeviceProvider({ children }) {
     connecting,
 
     // Actions
+    subscribeDeviceEvents,
     scan,
     connect,
     disconnect,

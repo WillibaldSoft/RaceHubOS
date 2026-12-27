@@ -1,3 +1,5 @@
+import { useCarChoices } from "@addon/source/packages/frontend/src/lib/digitalScale.js";
+import { useScaleLabels } from "@addon/source/packages/frontend/src/components/DigitalScale.jsx";
 import { CarGallery } from "./CarGallery.jsx";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useSession } from "@/context/SessionContext";
@@ -87,11 +89,14 @@ export function DriverSettings({ standalone = false }) {
     }
   }
   const [rename, setRename] = useState("");
-  const [cars, setCars] = useState([]),
+  const [allCars, setCars] = useState([]),
     [carId, setCar] = useState(""),
     [slot, setSlot] = useState(""),
     [onlyCar, confirmCar] = useState(false),
     [result, setResult] = useState("");
+  const cars = useCarChoices(allCars);
+  const [, , otherScale] = useScaleLabels();
+  const hiddenCar = carId && allCars.some(c => c.id === carId) && !cars.some(c => c.id === carId);
   function chooseCar(id) {
     setCar(id);
     resetPair();
@@ -104,7 +109,7 @@ export function DriverSettings({ standalone = false }) {
   async function pair() {
     if (
       !slot ||
-      !onlyCar ||
+      !onlyCar || hiddenCar ||
       !carId ||
       current?.preferredCarId !== carId ||
       busy
@@ -233,7 +238,7 @@ export function DriverSettings({ standalone = false }) {
                   <strong className="block truncate text-base">{p.name}</strong>
                   <span className="block truncate font-medium text-muted-foreground">
                     {cars.find((c) => c.id === p.preferredCarId)?.model ||
-                      "Kein Auto zugeordnet"}
+                      (p.preferredCarId ? otherScale : "Kein Auto zugeordnet")}
                   </span>
                   <span className="block">
                     {p.config.mode === "steady"
@@ -359,6 +364,7 @@ export function DriverSettings({ standalone = false }) {
                 onChange={(e) => chooseCar(e.target.value)}
               >
                 <option value="">Keine Zuordnung</option>
+                {hiddenCar && <option value={carId} disabled>{otherScale}</option>}
                 {cars.map((c) => (
                   <option key={c.id} value={c.id}>
                     {[c.brand, c.model, c.year, c.scale]
@@ -690,7 +696,7 @@ export function DriverBar({ session }) {
   const pending = bots.some((c) => c.pausePending);
   const status = data.releaseFailed
     ? "CU prüfen"
-    : data.releasing
+    : data.faultPending ? "CU-Stopp prüfen" : data.releasing
       ? "Regler werden freigegeben"
       : data.resumePending
         ? "Weiterfahrt bei Grün"

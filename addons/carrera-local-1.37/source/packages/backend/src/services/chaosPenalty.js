@@ -18,14 +18,14 @@ export const defaults = {
   laps: 1,
   minLapMs: 1000,
   repairSeconds: 10,
-  trigger: "pit",
+  trigger: "separate",
   windowMs: 750,
 };
 
 export function loadRules(value) {
   // Before per-session switches, the penalty only applied to races.
   const rules = { ...phases, ...monitoring, ...transfer, ...value };
-  return validRules(rules) ? rules : { ...defaults, mode: "off" };
+  return validRules(rules) ? {...rules, trigger:"separate"} : { ...defaults, mode: "off" };
 }
 
 export function validRules(value) {
@@ -117,14 +117,27 @@ export class ChaosPenalty {
       p.release ||
       sector !== 1 ||
       this.previous?.start !== 0 ||
-      this.rules.mode !== "lap" ||
+      (this.rules.mode === "pit" && (p.visit || this.previous?.pitUncertain?.[id])) ||
       !this.driver(id)
     )
       return false;
     if (p.line == null || timestamp < p.line) p.line = timestamp;
     else if (timestamp > p.line && timestamp - p.line >= this.rules.minLapMs) {
       p.line = timestamp;
-      if (--p.left === 0) this.release(id);
+      if (this.rules.mode === "lap") {
+        if (--p.left === 0) this.release(id);
+      } else {
+        const driver = this.driver(id);
+        if (Number.isInteger(driver.totalLaps) && driver.totalLaps <= p.lastLap) return false;
+        p.lastLap = driver.totalLaps;
+        p.overdue++;
+        const percent = [60, 40, 30][Math.min(2, p.overdue - 1)];
+        const limit = Math.max(1, Math.floor(p.original * percent / 100));
+        if (limit < p.limit) {
+          p.limit = limit;
+          this.write(p);
+        } else this.sync.publishDevice();
+      }
     }
     return false;
   }
@@ -146,7 +159,7 @@ export class ChaosPenalty {
       this.sync.sessionService.activeSessionId===p.session && this.sync.source===cu &&
       cu._connectionGeneration===generation && this.previous?.start===0 &&
       this.sync.sessionService.sessionStatus!=="paused" && !cu._firmwareLease &&
-      !!p.release===!!restoring && target()===value && cu.speedLevels?.get(p.id)!==0;
+      !!p.release===!!restoring && (restoring || p.limit===requested) && target()===value && cu.speedLevels?.get(p.id)!==0;
     cu.setSpeed(p.id,value,valid)
       .then(() => {
         p.error = false;
@@ -200,10 +213,15 @@ export class ChaosPenalty {
           1,
           Math.floor((original * this.rules.percent) / 100),
         );
+        const previous = this.rules.mode === "pit" ? this.cars.get(id) : null;
         const p = {
           id,
           original,
-          limit,
+          limit: Math.min(limit, previous?.limit ?? limit),
+          overdue: previous?.overdue ?? 0,
+          lastLap: driver.totalLaps,
+          line: previous?.line,
+          violations: previous?.violations ?? 0,
           left:
             this.rules.mode === "lap"
               ? this.duration(withExtra)
@@ -250,30 +268,14 @@ export class ChaosPenalty {
         p.repair = p.visitFuel = p.lastSample = null;
         continue;
       }
-      if (this.rules.trigger === "separate") {
-        this.repairVisit(p, status, prev, now);
-        continue;
-      }
-      const inPit = green && status.mode & 4 && status.pit?.[id] === true;
-      if (!inPit || now - p.lastSample > 1500) p.repair = null;
-      if (inPit) {
-        const filling =
-          status.mode & 1 &&
-          status.fuel?.[id] > prev?.fuel?.[id] &&
-          prev?.start === 0 &&
-          prev.mode & 4 &&
-          now - p.lastSample <= 1500;
-        if (this.rules.trigger === "pit" || filling) p.repair ??= now;
-        if (p.repair != null && now - p.repair >= p.seconds * 1000)
-          this.release(id);
-      }
-      p.lastSample = now;
+      this.repairVisit(p, status, prev, now);
     }
   }
   // The CU owns refuelling. Validate the entire visit before restoring speed.
   repairVisit(p, status, prev, now) {
     const id = p.id,
       pit = status.pit?.[id];
+    const previousSample = p.lastSample;
     const continuous =
       prev?.start === 0 && prev.mode & 4 && now - p.lastSample <= 1500;
     p.lastSample = now;
@@ -293,7 +295,7 @@ export class ChaosPenalty {
     const valid = (v) => Number.isInteger(v) && v >= 0 && v <= 15;
     const fuel = status.fuel?.[id],
       before =
-        p.visitFuel ?? (continuous && prev.mode & 1 ? prev.fuel?.[id] : null);
+        p.visitFuel ?? (prev?.mode & 1 && now - previousSample <= 1500 ? prev.fuel?.[id] : null);
     if (!(status.mode & 1)) p.visitFuel = null;
     else if (valid(fuel)) p.visitFuel = fuel;
     if (
@@ -304,6 +306,7 @@ export class ChaosPenalty {
       !p.refuelled
     ) {
       p.refuelled = true;
+      p.violations++;
       p.ready = false;
       p.repair = null;
       this.monitor.log(
@@ -341,19 +344,20 @@ export class ChaosPenalty {
         label =
           (p.line == null ? "Ab Start/Ziel · " : "Noch ") + p.left + " Rd.";
       else {
-        const action =
-          p.repair != null
-            ? "Reparatur"
-            : this.rules.trigger === "fuel"
-              ? "Tanken"
-              : "Boxenstopp";
-        label = action + " · " + seconds + " s";
+        label = "Boxenstopp · " + seconds + " s · nicht tanken";
+        if (p.overdue) label += " · " + p.overdue + " Rd. offen · Stufe " + p.limit + "/" + p.original;
       }
       return {
         sessionId: p.session,
         controller: p.id,
         limit: p.limit,
         original: p.original,
+        ...(!byLap && {pitPenalty: {
+          overdue: p.overdue, seconds: p.seconds, limit: p.limit,
+          violations: p.violations,
+          state: p.release ? "release" : p.refuelled ? "invalid" : p.ready ? "ready"
+            : p.repair != null ? "repair" : "due"
+        }}),
         remainingLaps: byLap ? p.left : null,
         remainingSeconds: byLap ? null : seconds,
         waitingForLine: byLap && p.line == null,

@@ -1,3 +1,4 @@
+import { saveDraftLineup } from "@addon/source/packages/frontend/src/hooks/useControllerCars.js";
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -73,7 +74,7 @@ export default function BalancingPage() {
         const [tracksRes, driversRes, carsRes] = await Promise.all([
           fetch(`${API_URL}/api/tracks`),
           fetch(`${API_URL}/api/drivers`),
-          fetch(`${API_URL}/api/cars`),
+          fetch(`${API_URL}/api/cars?limit=1000`),
         ]);
         const [tracksData, driversData, carsData] = await Promise.all([
           tracksRes.json(),
@@ -244,15 +245,13 @@ export default function BalancingPage() {
           body: JSON.stringify({ status: data.status }),
         });
       }
-      if (data.drivers?.length > 0) {
-        await fetch(`${API_URL}/api/sessions/${session.id}/drivers`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ drivers: data.drivers }),
-        });
+      if (Array.isArray(data.drivers)) {
+        await saveDraftLineup(session, data.drivers);
       }
-      await loadSession(session.id);
+      const loaded = await loadSession(session.id);
+      if (data.drivers && !loaded.success) throw Error("Belegung konnte nicht geladen werden.");
     } catch (err) {
+      if (data.drivers) throw err;
       console.error("Error saving session config:", err);
     }
   };

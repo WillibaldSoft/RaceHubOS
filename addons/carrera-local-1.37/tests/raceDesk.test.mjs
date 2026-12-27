@@ -215,3 +215,60 @@ test("Sechs Fahrer, 6000 Statuspakete und Widerruf bei Sitzungswechsel",async()=
  assert.equal(desk.share,null);
  assert.equal(desk.store.reports[0].drivers.length,6);
 });
+
+function versus(options) {
+  const f = fixture(options);
+  const cfg = { mode: "track" };
+  f.sync.bots.profiles.set("B", cfg);
+  Object.assign(f.sync.bots, { active: true, cars: [{ id: 1, driverId: "B", cfg }] });
+  return f;
+}
+test("Duell vergleicht dieselbe Runde, begrenzt nur den Menschen und gibt stufenweise frei", async () => {
+  const { tick, lap, writes, events } = versus();
+  await tick();
+  await lap(); await tick(8); await lap(1);
+  assert.deepEqual(writes, []);
+  await lap(); await tick(8); await lap(1); await lap();
+  assert.equal(events.view(0).duel, true);
+  assert.equal(events.cap(0, 3), 3);
+  assert.equal(events.cap(0, 0), 0);
+  await tick(20);
+  assert.deepEqual(writes, [[0,9],[0,8]]);
+  await lap(1); await lap(1); await lap(); await lap(1); await lap();
+  assert.deepEqual(writes, [[0,9],[0,8],[0,9],[0,10]]);
+});
+test("Kein Duell bei Training, zusätzlichem Fahrer, Pause oder ausgeschalteter Option", async () => {
+  for (const change of [
+    f => f.s.currentPhase = "practice",
+    f => f.s.currentPhase = "qualif",
+    f => f.s.sessionDrivers.push({driverId:"C",controller:2,totalLaps:0}),
+    f => f.sync.bots.active = false,
+    f => f.sync.bots.cars[0].pausedAt = 0,
+    f => f.desk.active.duel = false,
+    f => f.status.pit[1] = true,
+    f => f.sync.bots.profiles.clear(),
+  ]) {
+    const f = versus();
+    change(f);
+    await f.tick(); await f.lap(); await f.lap();
+    assert.deepEqual(f.writes, []);
+  }
+});
+test("Duell ohne Tanksensoren, Regler getauscht, Freigabe nach virtuellem Stopp", async () => {
+  const { tick, lap, sync, s, status, writes } = versus();
+  status.mode = 1;
+  s.sessionDrivers[0].controller = 1;
+  s.sessionDrivers[1].controller = sync.bots.cars[0].id = 0;
+  await tick(); await lap(); await lap();
+  sync.bots.active = false;
+  await tick();
+  assert.deepEqual(writes, [[1,7],[1,8]]);
+});
+test("Freies Fahren und Rennen haben unabhängige Duellschalter", async () => {
+  for (const phase of ["practice","race","qualif"]) {
+    const f = versus({duel:false, duelPractice:true});
+    f.s.currentPhase = phase;
+    await f.tick(); await f.lap(); await f.lap();
+    assert.deepEqual(f.writes, phase === "practice" ? [[0,9]] : []);
+  }
+});

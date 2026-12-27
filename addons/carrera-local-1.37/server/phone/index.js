@@ -67,6 +67,7 @@ export function driverScreen(s, sync, d, now = Date.now()) {
             ),
         )
       : [];
+  const penalty = sync.chaos?.view().find(p => p.controller === id);
   const own = virtual.find((c) => c.id === id);
   const moving = virtual.some((c) => c.pausedAt == null);
   const pit = fuel.available && !status.pitUncertain?.[id] ? fuel.inPit : null;
@@ -103,7 +104,8 @@ export function driverScreen(s, sync, d, now = Date.now()) {
     strategy: (fuel.fresh && sync.desk?.advice(id)) ||
       { radio: sync.desk?.options?.radio ?? true, flag: sync.desk?.flag || "green" },
     event: sync.raceEvents?.view(id),
-    penalty: sync.chaos?.view().find((p) => p.controller === id)?.label,
+    penalty: penalty?.label,
+    pitPenalty: penalty?.pitPenalty,
     chaos: sync.phoneChaos?.view(d),
     triggered: sync.chaos?.monitor.manual()?.trigger === id,
     virtual: own ? { gas: own.gas, zone: own.zone } : null,

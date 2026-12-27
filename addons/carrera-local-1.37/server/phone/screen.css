@@ -308,3 +308,14 @@ footer { display: block; }
 #radio button {background:#275575}
 #radio #talk {background:#09695e}
 #radio summary {padding:10px 0;font-weight:700}
+
+#radio button[hidden] {display:none}
+#awake {font-size:.84rem;margin:3px 0;color:var(--accent)}
+#awake summary {padding:8px 4px;cursor:pointer}
+#awake label {display:flex;align-items:center;gap:6px;min-height:44px;font-weight:600;color:white}
+#keepAwake {accent-color:var(--accent);height:20px;width:20px}
+#awake[open] {background:#1b222c;border-radius:10px;padding:4px 9px 9px}
+#wakeHint {color:#cedce8;font-size:.8rem}
+#wakeRetry {background:#275575;font-size:.87rem;min-height:44px;margin-top:6px}
+#wakeRetry[hidden] {display:none}
+body > video.wakeBackground {position:fixed;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;z-index:-1}

@@ -72,6 +72,14 @@ export class PhoneChaos {
       this.tickets.delete(this.tickets.keys().next().value);
     return { state: "ready", key };
   }
+  vehicleFault(d, reason) {
+    if (this.pending || !this.ready(d) || this.s.getDriverByController(d.controller)?.driverId !== d.driverId) return false;
+    const cu = this.sync.source;
+    return this.send(d, {
+      session: this.s.activeSessionId, id: d.driverId, controller: d.controller,
+      cu, sequence: cu.buttonSequence,
+    }, reason);
+  }
   request(d, key) {
     const t = this.tickets.get(key),
       { s, sync } = this,
@@ -88,6 +96,10 @@ export class PhoneChaos {
       !this.ready(d)
     )
       return false;
+    return this.send(d, t);
+  }
+  send(d, t, reason) {
+    const { s, sync } = this, now = this.clock();
     this.tickets.clear();
     this.session = t.session;
     const pending = (this.pending = { at: now });
@@ -104,25 +116,26 @@ export class PhoneChaos {
           s.getDriverByController(t.controller)?.driverId !== t.id
         )
           return false;
-        if (owner?.eligible() && owner.driver(t.controller)) {
+        if (owner?.eligible() && (owner.driver(t.controller) || (reason && owner.pitExcluded(t.controller)))) {
           m.signal = {
             id: t.controller,
             session: t.session,
             at: owner.clock(),
             sent: true,
+            vehicleFault: !!reason,
             sequence: t.sequence,
           };
           m.blocked = true;
         }
-        m?.log("Chaos über Fahrerdisplay angefordert", t.controller);
+        m?.log(reason || "Chaos über Fahrerdisplay angefordert", t.controller);
         return true;
       })
       .catch(() => {
         pending.failed = true;
-        m?.log("Handy-Chaos nicht bestätigt – CU prüfen", t.controller);
+        m?.log(reason ? "Fahrzeug-Chaos nicht bestätigt – CU prüfen" : "Handy-Chaos nicht bestätigt – CU prüfen", t.controller);
       });
     // Queue neutral immediately after START, independently of its acknowledgement.
-    if (sync.bots?.active)
+    if (!reason && sync.bots?.active)
       sync.bots.interrupt("Handy-Chaos · nächste Startampel abwarten");
     return true;
   }

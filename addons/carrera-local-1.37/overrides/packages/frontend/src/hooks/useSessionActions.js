@@ -1,3 +1,4 @@
+import { saveDraftLineup } from "@addon/source/packages/frontend/src/hooks/useControllerCars.js";
 import { useSession } from "@/context/SessionContext";
 import { saveSessionConfig } from "@/lib/sessionApi";
 
@@ -32,10 +33,15 @@ export function useSessionActions({
   async function saveConfig(changes) {
     if (!selectedSession) return;
     try {
-      await saveSessionConfig(selectedSession, changes);
-      reloadSessions();
-      await loadSession(selectedSession.id);
+      if (Array.isArray(changes.drivers))
+        await saveDraftLineup(selectedSession, changes.drivers);
+      else
+        await saveSessionConfig(selectedSession, changes);
+      await reloadSessions();
+      const result = await loadSession(selectedSession.id);
+      if (changes.drivers && !result.success) throw Error("Belegung konnte nicht geladen werden.");
     } catch (err) {
+      if (changes.drivers) throw err;
       console.error("Failed to save the session:", err);
     }
   }

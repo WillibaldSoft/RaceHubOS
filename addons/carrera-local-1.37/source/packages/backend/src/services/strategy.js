@@ -3,6 +3,8 @@ export const standard = {
   radio: true,
   log: true,
   autoService: false,
+  duel: true,
+  duelPractice: false,
   wear: false,
   forecast: false,
   soft: 15,

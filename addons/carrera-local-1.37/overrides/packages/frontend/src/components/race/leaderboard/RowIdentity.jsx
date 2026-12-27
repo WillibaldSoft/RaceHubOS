@@ -47,7 +47,7 @@ export default function RowIdentity({ controller, driver, car, color, expanded }
   return (
     <>
       {/* Last name - Large NASCAR style, room on the right for the italic slant */}
-      <div>
+      <div className="driver-live-identity">
         <span
           className={`font-black italic uppercase whitespace-nowrap pr-[0.15em] ${sizes.name[nameLength(lastName)]}`}
           style={{ color: ink, WebkitTextStroke: outlined ? '2px white' : 'none' }}

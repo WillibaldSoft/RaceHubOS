@@ -23,6 +23,17 @@ export async function deskApi(path = "", body) {
     );
   return res.json();
 }
+export function planSummary(plan) {
+  const stops = plan.options?.stops;
+  return [
+    plan.laps ? plan.laps + (plan.laps === 1 ? " Runde" : " Runden")
+      : plan.minutes ? plan.minutes + " Min." : "Ohne Limit",
+    stops && stops + (stops === 1 ? " Pflichtstopp" : " Pflichtstopps"),
+    plan.rain && "Regen möglich",
+    plan.damage && "Schäden möglich",
+    plan.options?.wear && "Reifenverschleiß",
+  ].filter(Boolean).join(" · ");
+}
 export function TemplateChoice({ session }) {
   const [list, set] = useState(null),
     [name, choose] = useState(""),
@@ -33,7 +44,12 @@ export function TemplateChoice({ session }) {
     let mounted = true;
     deskApi("/plans?id=" + encodeURIComponent(session))
       .then((d) => {
-        if (mounted) set(d);
+        if (!mounted) return;
+        set(d);
+        // Older running servers return names only until their next restart.
+        if (!d.choices) deskApi().then(data => {
+          if (mounted) set({...d, choices:[...data.presets,...data.templates], applied:data.plans?.[session]});
+        }).catch(() => {});
       })
       .catch(() => {});
     return () => {
@@ -41,6 +57,7 @@ export function TemplateChoice({ session }) {
     };
   }, [session]);
   if (!list || !routed) return null;
+  const selected = name ? list.choices?.find(p => p.name === name) : list.applied;
   async function apply() {
     if (
       !window.confirm(
@@ -62,7 +79,7 @@ export function TemplateChoice({ session }) {
     <div className="flex flex-wrap gap-2 items-center">
       <select
         aria-label="Rennvorlage"
-        className={field}
+        className={field + " max-w-full sm:max-w-sm"}
         disabled={busy}
         value={name}
         onChange={(e) => choose(e.target.value)}
@@ -70,9 +87,9 @@ export function TemplateChoice({ session }) {
         <option value="">
           {list.plan ? "Vorlage · " + list.plan : "Rennvorlage wählen"}
         </option>
-        {list.names.map((n) => (
-          <option key={n}>{n}</option>
-        ))}
+        {list.choices ? list.choices.map(p => (
+          <option key={p.name} value={p.name}>{p.name} · {planSummary(p)}</option>
+        )) : list.names.map(n => <option key={n}>{n}</option>)}
       </select>
       <button
         type="button"
@@ -85,6 +102,12 @@ export function TemplateChoice({ session }) {
       <Link to="/rennzentrale#vorlagen" className="underline">
         Vorlagen bearbeiten
       </Link>
+      {selected && (
+        <p aria-live="polite" className="basis-full text-sm text-muted-foreground break-words">
+          <strong className="text-foreground">{name ? "Vorschau" : "Übernommen"} · {selected.name}</strong>
+          {" · "}{planSummary(selected)}
+        </p>
+      )}
       <span role="status">{msg}</span>
     </div>
   );

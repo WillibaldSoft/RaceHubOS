@@ -13,6 +13,11 @@
     <script defer src="/api/fahrer/screen.js"></script>
   </head>
   <body>
+    <!-- Local 32px solid background loops, 1 fps, no audio track. -->
+    <template id="wakeBackground"><video playsinline muted loop disablepictureinpicture aria-hidden="true" tabindex="-1">
+      <source type="video/webm" src="data:video/webm;base64,GkXfowEAAAAAAAAQQoKFd2VibQBCh4EEQoWBAhhTgGcBAAAAAAAC2hFNm3QBAAAAAAAAjE27AQAAAAAAABJTq4QVSalmU6yIAAAAAAAAAJhNuwEAAAAAAAASU6uEFlSua1OsiAAAAAAAAAEF7JoBAAAAAAAAElOrhBBDp3BTrIj//////////027AQAAAAAAABJTq4QcU7trU6yIAAAAAAAAArLsmgEAAAAAAAASU6uEElTDZ1OsiP//////////FUmpZgEAAAAAAABhKtexgw9CQESJiEDHcAAAAAAATYClR1N0cmVhbWVyIG1hdHJvc2thbXV4IHZlcnNpb24gMS4yOC4yAFdBmUdTdHJlYW1lciBNYXRyb3NrYSBtdXhlcgBEYYgLYYefptWFsBZUrmsBAAAAAAAAZ64BAAAAAAAAXteBAYOBAXPFiIvhQ4C5T4NJI+ODhDuaygBTboZWaWRlbwDgAQAAAAAAACuwgSC6gSCagQJVsAEAAAAAAAAYVbmBAVWxgQZVuoEGVbuBBlW3gQJVuIEChoZWX1ZQOAAfQ7Z1AQAAAAAAAS7ngQCjrIEAAIBQAgCdASogACAAAEcIhYWImYSIAgICdPLGWs1Q/v99HdWk0i8cn6Iwo5WBA+gAsQEAARAQABgAGFgv9AAIcACjlYEH0ACxAQABEBAAGAAYWC/0AAhwAKOVgQu4ALEBAAEQEAAYABhYL/QACHAAo5WBD6AAsQEAARAQABgAGFgv9AAIcACjlYETiACxAQABEBAAGAAYWC/0AAhwAKOVgRdwALEBAAEQEAAYABhYL/QACHAAo5WBG1gAsQEAARAQFGAAYWC/0AAhwACjlYEfQACxAQABEBAAGAAYWC/0AAhwAKOVgSMoALEBAAEQEAAYABhYL/QACHAAo5WBJxAAsQEAARAQABgAGFgv9AAIcACjlYEq+ACxAQABEBAAGAAYWC/0AAhwABxTu2sBAAAAAAAAHLsBAAAAAAAAE7OBALcBAAAAAAAAB/eBAfGCAXg=">
+      <source type="video/mp4" src="data:video/mp4;base64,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">
+    </video></template>
     <main>
       <header>
         <b>RaceHub<span>OS</span></b
@@ -28,6 +33,7 @@
           <label><input type="checkbox" data-pref="history"> Letzte Runden</label>
         </div>
         <small id="saved" role="status"></small>
+        <div id="readyWake"></div>
         <div id="readyRadio"></div>
         <p id="noRadio" hidden>Boxenfunk ist in der Rennzentrale unter Strategie ausgeschaltet.</p>
         <p>Seite offen lassen. Bei Teilnahme startet die Live-Anzeige automatisch.</p>
@@ -76,6 +82,7 @@
           <div id="voiceInfo" role="status"></div>
           <button id="talk" aria-pressed="false">Boxenfunk einschalten</button><small id="radioState" role="status"></small>
           <button id="voiceTest">Stimme testen</button>
+          <button id="fuelTest" hidden>Tank und Reichweite ansagen</button>
           <button id="voiceHelp" aria-expanded="false" aria-controls="voiceGuide">Offline-Stimme installieren</button>
           <div id="voiceGuide" hidden>
             <p>Schon eine deutsche Stimme gefunden? Dann genügt der Test. Sonst in den Einstellungen nach „Sprachausgabe“ oder „Stimmen“ suchen.</p>
@@ -86,7 +93,13 @@
             <p>Eine Standardstimme reicht. Die Größe hängt vom Gerät ab. Hochwertige iPhone-Stimmen können 100 MB oder mehr benötigen. Am besten im WLAN laden.</p>
             Zurück im Browser erneut testen. Falls nötig, Seite neu laden und Medienlautstärke prüfen.
           </div>
-          <label><input id="times" type="checkbox" checked /> Rundenzeiten</label><label><input id="fuelCalls" type="checkbox" checked /> Tank</label><label><input id="raceCalls" type="checkbox" checked /> Rennmeldungen</label></details>
+          <label><input id="times" type="checkbox" checked /> Rundenzeiten</label><label><input id="fuelCalls" type="checkbox" checked /> Tank und Reichweite</label><label><input id="raceCalls" type="checkbox" checked /> Rennmeldungen und Chaos</label></details>
+        <details id="awake">
+          <summary>Bildschirm · <span id="wakeState" role="status">Aus</span></summary>
+          <label><input id="keepAwake" type="checkbox"> Bildschirm eingeschaltet lassen</label>
+          <div id="wakeHint"></div>
+          <button type="button" id="wakeRetry" hidden>Erneut versuchen</button>
+        </details>
         <details id="more"><summary>Zeiten und Abstände</summary>
         <div class="grid">
           <div>Zwischenzeit<b id="s1"></b></div>

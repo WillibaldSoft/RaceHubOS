@@ -273,8 +273,35 @@ export class VirtualDrivers {
         done: !!d._throttled || this.s.hasDriverFinished(d),
       }));
   }
+  get faultWarning() {
+    const f = this.vehicleError;
+    if (!f || f.session !== this.s?.activeSessionId) return null;
+    return { token: f.token, message: f.message + (f.confirmed
+      ? " · Fahrzeug prüfen, dann mit START freigeben"
+      : " · Stopp nicht bestätigt – CU prüfen!") };
+  }
+  vehicleFault(c, detail) {
+    const reason = "Regler " + (c.id + 1) + " · " + detail;
+    const d = this.s.getDriverByController?.(c.id);
+    if (!this.sync.phoneChaos?.vehicleFault || !d || d.driverId !== c.driverId ||
+        this.log.active || c.testLines != null) return this.stop(reason);
+    this.vehicleError = {
+      token: randomUUID(), session: this.s.activeSessionId,
+      message: "Chaos · " + (d.driver?.name ? d.driver.name + " · " : "") + reason,
+      confirmed: false,
+    };
+    // START is a toggle. Never retry it, even if the acknowledgement is lost.
+    let requested = false;
+    try {
+      requested = this.sync.phoneChaos.vehicleFault(d, reason);
+    } catch {
+      // The neutral frame must still be sent on a synchronous CU error.
+    }
+    return this.interrupt(reason + (requested ? " · Chaos angefordert" : " · CU prüfen!"));
+  }
   allowed() {
     return (
+      !(this.vehicleError && this.vehicleError.session === this.s?.activeSessionId && !this.vehicleError.confirmed) &&
       this.usb &&
       this.s?.activeSessionId &&
       ["practice", "qualif", "race"].includes(this.s.currentPhase) &&
@@ -331,6 +358,7 @@ export class VirtualDrivers {
       race: this.s?.currentPhase === "race",
       autoReady: this.autoReady(),
       resumePending: this.canResume() && !this.log.active,
+      faultPending: !!this.faultWarning && !this.vehicleError.confirmed,
       nonce: this.nonce,
       pauseRevision: this.run?.pauseRevision ?? 0,
       active: this.active,
@@ -566,7 +594,7 @@ export class VirtualDrivers {
         c.resync = true;
         c.zone = "Weiterfahrt bis zum Sensor";
         if (c.tank) {
-          for (const k of ["at", "progress", "exit"])
+          for (const k of ["at", "progress", "exit", "workAt", "entered"])
             if (Number.isFinite(c.tank[k])) c.tank[k] += delay;
         }
       }
@@ -658,7 +686,7 @@ export class VirtualDrivers {
       if (reason === "Sitzungswechsel" && !this.needsRecovery) this.reason = "";
       return;
     }
-    if (resume && r.sent && !r.waiting && !this.log.active) {
+    if (resume && (r.sent || this.vehicleError?.session === r.session) && !r.waiting && !this.log.active) {
       this.interrupted = {
         session: r.session,
         cu: r.cu,
@@ -721,6 +749,11 @@ export class VirtualDrivers {
   }
   status(status) {
     this.log.status(status);
+    if (this.vehicleError) {
+      if (this.vehicleError.session !== this.s?.activeSessionId) this.vehicleError = null;
+      else if (status.start === 1) this.vehicleError.confirmed = true;
+      else if (this.vehicleError.confirmed) this.vehicleError = null;
+    }
     const now = this.clock(),
       gap = now - this.at;
     this.at = now;
@@ -814,8 +847,24 @@ export class VirtualDrivers {
         c.zone = "Fahrpause";
         continue;
       }
-      if (now - (c.resumedAt ?? c.at) > 20000)
-        return this.stop("Regler " + (c.id + 1) + " · 20 s ohne Sensor");
+      // Only a confirmed stationary pit visit can suspend the driving watchdog.
+      // Never change sector timing, USB heartbeat or the pit-specific deadlines.
+      const parkedInPit = c.tank?.phase === "fill" && c.gas === 0 &&
+        status.pit?.[c.id] === true && !status.pitUncertain?.[c.id] &&
+        (status.mode & 5) === 5;
+      if (parkedInPit) {
+        const job = this.sync.raceEvents?.cars.get(c.id);
+        if (job?.working && (job.task !== c.tank.workTask || job.ms > (c.tank.workMs ?? -1))) {
+          c.tank.workTask = job.task;
+          c.tank.workMs = job.ms;
+          c.tank.workAt = now;
+        }
+        if (job?.task && now - (c.tank.workAt ?? c.tank.entered) > 5000)
+          return this.vehicleFault(c, "Boxenservice ohne Fortschritt");
+        c.pitWatchAt = now;
+      }
+      if (now - Math.max(c.resumedAt ?? c.at, c.pitWatchAt ?? -Infinity) > 20000)
+        return this.vehicleFault(c, "20 s ohne Sensor");
       any = true;
       [c.gas, c.zone] = profile(c, now);
       if (restricted) {
@@ -865,7 +914,7 @@ export class VirtualDrivers {
             (status.pitUncertain?.some(Boolean) ||
               status.pit?.slice(0, 6).some((bit, i) => i !== c.id && bit))),
       });
-      if (fault) return this.stop("Regler " + (c.id + 1) + " · " + fault);
+      if (fault) return this.vehicleFault(c, fault);
       if (uncertain) {
         c.dirty = true;
         c.lane = false;
@@ -1048,6 +1097,7 @@ export class VirtualDrivers {
       this.random() < ({calm:0.2,sport:0.8}[this.sync.desk?.vehicle(c.id)?.style]??0.6);
     c.sector = sector;
     c.at = now;
+    c.pitWatchAt = null;
     c.last = timestamp;
     if (sector === 1) {
       if (c.testLines != null) c.testLines++;

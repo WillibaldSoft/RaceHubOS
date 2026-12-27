@@ -1,3 +1,4 @@
+import DigitalScale from "@addon/source/packages/frontend/src/components/DigitalScale.jsx";
 import { cuStartState } from "@racehubos/shared";
 import { formatDecimal } from "@addon/source/packages/frontend/src/lib/formatDecimal.js";
 import { useState, useEffect } from "react";
@@ -161,6 +162,7 @@ export default function Layout() {
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="mr-2 h-5" />
             <PageHeader />
+            <DigitalScale />
           </header>
 
           <div

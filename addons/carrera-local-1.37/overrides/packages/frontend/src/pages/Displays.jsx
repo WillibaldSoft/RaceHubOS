@@ -1,3 +1,4 @@
+import { useCarChoices } from "@addon/source/packages/frontend/src/lib/digitalScale.js";
 import {
   tx,
   useExtensions,
@@ -148,7 +149,8 @@ export default function Displays() {
   const { t } = useTranslation("displays");
   const [activeTab, setActiveTab] = useState("drivers");
   const [drivers, setDrivers] = useState([]);
-  const [cars, setCars] = useState([]);
+  const [allCars, setCars] = useState([]);
+  const cars = useCarChoices(allCars);
   const [tracks, setTracks] = useState([]);
   const [selectedDrivers, setSelectedDrivers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -170,7 +172,7 @@ export default function Displays() {
     try {
       const [driversRes, carsRes, tracksRes] = await Promise.all([
         fetch(`${API_URL}/drivers`),
-        fetch(`${API_URL}/cars`),
+        fetch(`${API_URL}/cars?limit=1000`),
         fetch(`${API_URL}/tracks`),
       ]);
       const [driversData, carsData, tracksData] = await Promise.all([

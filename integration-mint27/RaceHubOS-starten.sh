@@ -10,7 +10,6 @@ esac
 export PATH="$BASE/installation/mint27-runtime:$BASE/installation/node-v22.23.3-linux-x64/bin:$PATH"
 export npm_config_cache="$BASE/installation/npm-cache"
 cd "$BASE/RaceHubOS-1.37"
-node "$BASE/addons/carrera-local-1.37/tools/check-update.mjs" "$BASE/RaceHubOS-1.37" --verify
 EXPECTED_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' package.json)"
 URL=http://localhost:3001
 health_matches() {
@@ -46,7 +45,7 @@ else
   health_status=$?
   [[ $health_status -ne 2 ]] || exit 1
 fi
-# Only one launcher may start the backend and its browser watcher at a time.
+# Only one launcher may rebuild, start the backend and open the browser.
 mkdir -p "$BASE/installation/launcher-state"
 exec 9>"$BASE/installation/launcher-state/start.lock"
 if ! flock -n 9; then
@@ -61,6 +60,31 @@ else
   health_status=$?
   [[ $health_status -ne 2 ]] || exit 1
 fi
+# Erst beim Kaltstart prüfen. Ein laufendes Rennen behält seinen Build.
+check_update() {
+  node "$BASE/addons/carrera-local-1.37/tools/check-update.mjs" "$PWD" "$1"
+}
+ensure_approved() {
+  local result
+  if result=$(check_update --verify 2>&1); then
+    printf '%s\n' "$result"
+    return 0
+  fi
+  printf '%s\n' "$result" > "$log"
+  echo "Die Prüffreigabe fehlt oder ist veraltet. RaceHubOS prüft die Installation automatisch mit Testdaten."
+  echo "Das dauert etwa eine bis zwei Minuten. Bitte das Terminal geöffnet lassen."
+  echo "Nach erfolgreicher Prüfung öffnet sich die Webseite automatisch."
+  { check_update --test && check_update --verify; } 2>&1 | tee -a "$log"
+}
+log="$BASE/installation/launcher-state/update-check.log"
+ensure_approved || {
+  status=$?
+  echo "RaceHubOS konnte die Prüfung nicht abschließen. Protokoll: $log" >&2
+  if [[ -t 0 ]]; then
+    read -r -p "Zum Schließen Enter drücken." || true
+  fi
+  exit "$status"
+}
 (
   exec 9>&-
   for ((i=0; i<60; i++)); do

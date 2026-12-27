@@ -1,3 +1,4 @@
+import StartupVoltageCheck from "@addon/source/packages/frontend/src/components/StartupVoltageCheck.jsx";
 import {DriverControl} from "@addon/source/packages/frontend/src/components/VirtualDrivers.jsx";
 import {
   ChaosNotice,
@@ -22,21 +23,23 @@ function App() {
       <BrowserRouter>
         <AppProvider>
           <DeviceProvider>
-            <VoiceProvider>
-              <SessionProvider>
-                <TooltipProvider>
-                  <FeatureProvider>
-                    <RaceAlertsProvider>
-                      <RaceSounds />
-                      <RaceStartSound />
-                      <ChaosControl />
-                      <ChaosNotice />
-                      <DriverControl><AppRoutes /></DriverControl>
-                    </RaceAlertsProvider>
-                  </FeatureProvider>
-                </TooltipProvider>
-              </SessionProvider>
-            </VoiceProvider>
+            <StartupVoltageCheck>
+              <VoiceProvider>
+                <SessionProvider>
+                  <TooltipProvider>
+                    <FeatureProvider>
+                      <RaceAlertsProvider>
+                        <RaceSounds />
+                        <RaceStartSound />
+                        <ChaosControl />
+                        <ChaosNotice />
+                        <DriverControl><AppRoutes /></DriverControl>
+                      </RaceAlertsProvider>
+                    </FeatureProvider>
+                  </TooltipProvider>
+                </SessionProvider>
+              </VoiceProvider>
+            </StartupVoltageCheck>
           </DeviceProvider>
         </AppProvider>
       </BrowserRouter>

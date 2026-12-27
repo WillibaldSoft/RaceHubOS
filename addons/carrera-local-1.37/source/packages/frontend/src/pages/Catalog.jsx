@@ -1,3 +1,4 @@
+import { useDigitalScale, useCarChoices } from "@addon/source/packages/frontend/src/lib/digitalScale.js";
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CAR_SPECS, CAR_NUMBER_SPECS } from '@racehubos/shared'
@@ -19,7 +20,8 @@ async function readCatalog() {
 
 function EntryForm({ entry, onClose }) {
   const { t } = useTranslation(['catalog', 'cockpit'])
-  const [values, setValues] = useState(entry || {})
+  const scale = useDigitalScale()
+  const [values, setValues] = useState(entry || { scale })
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   async function save() {
@@ -78,7 +80,8 @@ function EntryForm({ entry, onClose }) {
 
 export default function Catalog() {
   const { t } = useTranslation(['catalog', 'cockpit'])
-  const [entries, setEntries] = useState([])
+  const [allEntries, setEntries] = useState([])
+  const entries = useCarChoices(allEntries)
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(0)
   const pageSize = 24

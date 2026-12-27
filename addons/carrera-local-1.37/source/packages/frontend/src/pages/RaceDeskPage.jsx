@@ -1,6 +1,8 @@
+import { useDigitalScale, matchingCars } from "@addon/source/packages/frontend/src/lib/digitalScale.js";
 import { useEffect, useState } from "react";
 import {
   deskApi,
+  planSummary,
   Flags,
   button,
   field,
@@ -24,6 +26,8 @@ const labels = {
   log: "Rennprotokoll",
   ranking: "Rangliste für Rennen",
   forecast: "Wetterausblick",
+  duel: "1:1-Rennen · Handregler automatisch angleichen",
+  duelPractice: "1:1-Freies Fahren · Handregler automatisch angleichen",
   wear: "Reifenverschleiß",
   vehicle: "Fahrzeuggrenzen für virtuelle Fahrer",
   autoService: "Virtueller Boxenservice",
@@ -100,6 +104,7 @@ function Options({ value, change }) {
         </section>
         <section className={card}>
           <h3 className="font-bold">Rennbedingungen</h3>
+          {(value.duel || value.duelPractice) && <p>Nur gegen einen virtuellen Fahrer. Ab 1,5 s Vorsprung sinkt dein Tempolimit um eine CU-Stufe, ab 4 s um zwei. Bei knappem Abstand oder Rückstand steigt es wieder. Pro Runde ändert sich höchstens eine Stufe.</p>}
           {value.wear && (
             <>
               <p>
@@ -145,11 +150,11 @@ function Plans({ data, save }) {
   return (
     <section className={card}>
       <h2 className="font-bold">Vorlage wählen und anpassen</h2>
-      <div className="flex flex-wrap gap-2">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {plans.map((p) => (
           <button
             key={p.name}
-            className={button}
+            className={button + " text-left break-words"}
             onClick={() =>
               set({
                 ...p,
@@ -157,12 +162,8 @@ function Plans({ data, save }) {
               })
             }
           >
-            {p.name} ·{" "}
-            {p.laps
-              ? p.laps + " Rd."
-              : p.minutes
-                ? p.minutes + " min"
-                : "offen"}
+            <strong className="block">{p.name}</strong>
+            <span className="text-muted-foreground">{planSummary(p)}</span>
           </button>
         ))}
       </div>
@@ -651,7 +652,23 @@ export default function RaceDeskPage() {
       lock(false);
     }
   }
-  const car = data?.cars.find((c) => c.id === id) || data?.cars[0];
+  // The workshop response only contains names. Read scale metadata on demand.
+  const scale = useDigitalScale();
+  const [inventory, setInventory] = useState(null);
+  useEffect(() => {
+    if (tab !== "garage" || !scale) return;
+    const controller = new AbortController();
+    fetch("/api/virtual-drivers/cars", { signal: controller.signal, cache: "no-store" })
+      .then((response) => {
+        if (!response.ok) throw Error();
+        return response.json();
+      })
+      .then(({ cars }) => { if (!controller.signal.aborted) setInventory(cars); })
+      .catch(() => { if (!controller.signal.aborted) say("Fahrzeugliste konnte nicht geladen werden."); });
+    return () => controller.abort();
+  }, [tab, !!scale]);
+  const cars = scale ? matchingCars(inventory || [], scale) : data?.cars || [];
+  const car = cars.find((c) => c.id === id) || cars[0];
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-4 text-sm">
       <nav className="flex flex-wrap gap-2" aria-label="Rennzentrale">
@@ -710,7 +727,8 @@ export default function RaceDeskPage() {
                 value={car?.id || ""}
                 onChange={(e) => select(e.target.value)}
               >
-                {data.cars.map((c) => (
+                {!cars.length && <option value="">Keine passenden Fahrzeuge</option>}
+                {cars.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.brand} {c.model}
                   </option>

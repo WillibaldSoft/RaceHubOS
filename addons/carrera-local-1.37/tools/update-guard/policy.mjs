@@ -14,6 +14,8 @@ export const baseline = JSON.parse(
 );
 export const requiredChecks = [
   "cars-scale-options",
+  "digital-voltage-confirmation",
+  "startup-voltage-confirmation",
   "cars-scale-filter",
   "cars-category-filter",
   "cars-clear-filter",

@@ -1,3 +1,4 @@
+import { saveDraftLineup } from "@addon/source/packages/frontend/src/hooks/useControllerCars.js";
 import LapAnalysis from "@/components/lapAnalysis/LapAnalysis";
 import { FuelMode } from "@racehubos/shared";
 import { TrackLaneLengths } from "@addon/source/packages/frontend/src/components/tracks/TrackLaneLengths.jsx";
@@ -111,7 +112,7 @@ export default function FreeSessionPage() {
         const [tracksRes, driversRes, carsRes] = await Promise.all([
           fetch(`${API_URL}/api/tracks`),
           fetch(`${API_URL}/api/drivers`),
-          fetch(`${API_URL}/api/cars`),
+          fetch(`${API_URL}/api/cars?limit=1000`),
         ]);
         const [tracksData, driversData, carsData] = await Promise.all([
           tracksRes.json(),
@@ -296,13 +297,10 @@ export default function FreeSessionPage() {
           body: JSON.stringify({ status: data.status }),
         });
       }
-      if (data.drivers?.length > 0) {
-        // Save to current session
-        await fetch(`${API_URL}/api/sessions/${session.id}/drivers`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ drivers: data.drivers }),
-        });
+      if (Array.isArray(data.drivers)) {
+        await saveDraftLineup(session, data.drivers);
+      }
+      if (Array.isArray(data.drivers) && !data.restoringCars) {
         // Sync to other free sessions on same track
         const otherTypes = STANDARD_SESSION_TYPES.filter(
           (type) => type !== selectedType,
@@ -329,8 +327,10 @@ export default function FreeSessionPage() {
           }
         }
       }
-      await loadSession(session.id);
+      const loaded = await loadSession(session.id);
+      if (data.drivers && !loaded.success) throw Error("Belegung konnte nicht geladen werden.");
     } catch (err) {
+      if (data.drivers) throw err;
       console.error("Error saving session config:", err);
     }
   };

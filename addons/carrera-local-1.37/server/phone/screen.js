@@ -94,7 +94,93 @@ for (const input of preferences) input.onchange = async () => {
     if (!expired && !stopping && !sendingChaos) refresh();
   }
 };
+// Device-local preference. No wake lock while hidden or after revocation.
+const screenPower = (() => {
+  const box = el("keepAwake"), retry = el("wakeRetry");
+  let driver, storageKey, lock, background, version = 0, suspended = false;
+  const native = () => window.isSecureContext && typeof navigator.wakeLock?.request === "function";
+  function state(label, hint, again = false) {
+    show("wakeState", label);
+    show("wakeHint", hint);
+    retry.hidden = !again;
+  }
+  function release() {
+    version++;
+    const old = lock;
+    lock = null;
+    old?.release().catch(() => {});
+    if (background) {
+      const video = background;
+      background = null;
+      video.pause();
+      video.remove();
+    }
+  }
+  async function update() {
+    release();
+    if (!driver || !box.checked)
+      return state("Aus", native() ? "Nur solange das Display sichtbar ist. Erhöht den Akkuverbrauch."
+        : "Versuchsmodus mit lautlosem Hintergrundvideo. Erhöht den Akkuverbrauch. Das Handy kann sich trotzdem sperren.");
+    if (document.hidden || suspended) return state("Pausiert","Beim Zurückkehren wird die Funktion erneut angefordert.");
+    const ticket = version;
+    state("Wird angefordert …", "Fahrerdisplay geöffnet lassen.");
+    if (native()) {
+      try {
+        const handle = await navigator.wakeLock.request("screen");
+        if (ticket !== version) return void handle.release().catch(() => {});
+        if (handle.released) throw Error();
+        lock = handle;
+        handle.addEventListener("release", () => {
+          if (handle !== lock) return;
+          lock = null;
+          state("Unterbrochen","Das Gerät hat die Freigabe aufgehoben. Energiesparmodus prüfen.",true);
+        }, {once:true});
+        state("Aktiv","Vom Browser bestätigt. Fahrerdisplay im Vordergrund lassen.");
+      } catch {
+        if (ticket === version)
+          state("Nicht aktiv","Der Browser hat die Freigabe verweigert. Akku und Energiesparmodus prüfen.",true);
+      }
+      return;
+    }
+    const video = el("wakeBackground").content.querySelector("video").cloneNode(true);
+    background = video;
+    video.className = "wakeBackground";
+    video.muted = true;
+    const failed = () => {
+      if (ticket !== version) return;
+      release();
+      state("Nicht aktiv","Wiedergabe blockiert. Erneut versuchen oder die Bildschirmzeit am Gerät verlängern.",true);
+    };
+    video.onerror = video.onpause = failed;
+    video.onplaying = () => {
+      if (ticket === version)
+        state("Video läuft · unbestätigt","Lautloser Videomodus. Prüfe, ob das Handy über die normale Sperrzeit hinaus wach bleibt.");
+    };
+    document.body.prepend(video);
+    try { await video.play(); } catch { failed(); }
+  }
+  box.onchange = () => {
+    try { localStorage.setItem(storageKey, box.checked ? "1" : "0"); } catch {}
+    update();
+  };
+  retry.onclick = update;
+  document.addEventListener("visibilitychange",update);
+  window.addEventListener("pagehide",()=>{ suspended=true; release(); });
+  window.addEventListener("pageshow",()=>{ if (suspended) { suspended=false; update(); } });
+  return {
+    identify(id) {
+      if (driver === id) return;
+      driver = id;
+      storageKey = "racehub:screen:" + id;
+      box.checked = false;
+      try { box.checked = localStorage.getItem(storageKey) === "1"; } catch {}
+      update();
+    },
+    close() { driver = null; release(); }
+  };
+})();
 function render(d) {
+  screenPower.identify(d.driverId || d.name);
   session = d.session || "";
   const prefs = d.display || {};
   if (!saving) document.documentElement.style.fontSize = prefs.large ? "19px" : "";
@@ -103,6 +189,9 @@ function render(d) {
     el("setup").hidden = !waiting;
     if (waiting) el("readyRadio").append(el("radio"));
     else el("more").before(el("radio"));
+    if (waiting) el("readyWake").append(el("awake"));
+    else el("radio").after(el("awake"));
+    el("awake").open = waiting;
     el("radio").open = waiting;
     show("saved", "");
     if (!waiting) window.scrollTo(0,0);
@@ -247,6 +336,7 @@ async function refresh(stop = false) {
     if (n !== seq) return;
     if (r.status === 410) {
       expired = true;
+      screenPower.close();
       window.radioReset?.();
       chaosControl(null);
       el("setup").hidden = true;

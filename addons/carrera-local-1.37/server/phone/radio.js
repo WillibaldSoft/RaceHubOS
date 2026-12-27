@@ -69,7 +69,10 @@
     $("talk").textContent = "Boxenfunk ausschalten";
     $("talk").setAttribute("aria-pressed", "true");
     $("radioState").textContent = "";
-    say("Boxenfunk bereit", true);
+    const intro = last?.light === 0 && !last.finished
+      ? (last.pitPenalty ? ($("raceCalls").checked && repairCall(last,null))
+        : $("fuelCalls").checked && last.fuel!=null && rangeCall(last)) : "";
+    say(intro ? "Boxenfunk bereit. " + intro : "Boxenfunk bereit", true);
   };
 
   document.addEventListener("visibilitychange", () => {
@@ -80,6 +83,60 @@
     last = null;
     stop();
   };
+  let filling = false;
+  function repairCall(d, old) {
+    const p = d.pitPenalty, was = old?.pitPenalty;
+    if (!p) return was && ["ready","repair","release"].includes(was.state)
+      ? "Chaos-Strafe aufgehoben." : "";
+    if (p.state === "release") return "";
+    if ((was && p.violations > was.violations) || (p.state === "invalid" && was?.state !== "invalid"))
+      return "Getankt. Reparatur ungültig. Nächste Runde erneut in die Box.";
+    if (p.state === "invalid") return "";
+    if (p.state === "ready") return was?.state !== "ready" ? "Reparatur fertig. Ohne Tanken ausfahren." : "";
+    if (p.state === "repair") return was?.state !== "repair" ? "Reparatur läuft. Nicht tanken." : "";
+    if (!was || old.light !== 0 || old.status === "paused" || was.state !== "due" || p.seconds !== was.seconds)
+      return "Chaos-Boxenstopp. " + p.seconds + (p.seconds === 1 ? " Sekunde" : " Sekunden") + " reparieren. Nicht tanken.";
+    if (p.overdue > was.overdue)
+      return "Boxenstopp offen. Tempolimit Stufe " + p.limit + ". Jetzt zur Reparatur. Nicht tanken.";
+    return "";
+  }
+  function rangeCall(d) {
+    const f = d.strategy?.economy;
+    if (d.pitPenalty?.state === "invalid") return "Reparatur ungültig. Erneut in die Box.";
+    if (d.pitPenalty) return repairCall(d,null) || "Chaos-Reparatur. Nicht tanken.";
+    if (d.fuel == null) return "Keine aktuellen Tankdaten.";
+    if (d.fuel === 0) return "Tank leer.";
+    if (!f) return "Tank " + Math.round(100*d.fuel/15) + " Prozent. Noch keine Reichweitenprognose.";
+    const range = f.range === 0 ? "Weniger als eine Runde." :
+      "Noch etwa " + (f.range === 1 ? "eine Runde." : f.range + " Runden.");
+    if (d.pit) return range;
+    return range + (f.due == null ? " Reicht bis ins Ziel." : f.due === 0 ? " Jetzt tanken." :
+      f.due === 1 ? " In einer Runde tanken." : " In " + f.due + " Runden tanken.");
+  }
+  function tankCall(d, old) {
+    if (d.pitPenalty || d.fuel == null || d.finished) { filling=false; return ""; }
+    const f=d.strategy?.economy, prev=old?.strategy?.economy;
+    if (d.pit) {
+      if (old?.fuel != null && d.fuel > old.fuel) {
+        const first=!filling;
+        filling=true;
+        if (d.fuel === 15) return "Tank voll.";
+        if (first) return "Tankvorgang läuft.";
+      }
+      return "";
+    }
+    const filled=filling && old?.pit;
+    filling=false;
+    if (d.fuel===0 && old?.fuel!==0) return "Tank leer. Box anfahren.";
+    if (filled) return "Tanken beendet. " + rangeCall(d);
+    if (d.fuel <= 3 && d.fuel > 0 && (old?.fuel == null || old.fuel > 3) && (!f || f.due != null))
+      return "Tankreserve. " + (f ? rangeCall(d) : "Jetzt tanken.");
+    if (f && (!prev || old?.pitPenalty || (f.due===0 && prev.due!==0) ||
+        (f.range<prev.range && (f.range<=3 || f.range===5 || f.range%5===0))))
+      return rangeCall(d);
+    return "";
+  }
+  $("fuelTest").onclick=()=>say(rangeCall(last || {}),true,true);
   window.raceRadio = (d) => {
     const a = d.strategy,
       f = a?.economy,
@@ -103,11 +160,13 @@
     }
     $("radio").hidden = !a?.radio;
     if (!a?.radio && on) stop();
-    if (d.waiting) { last = null; return; }
+    $("fuelTest").hidden = !!d.waiting;
+    if (d.waiting) { last = null; filling=false; return; }
+    if (last?.session !== d.session) { last=null; filling=false; }
     const lines = [];
     if (a?.flag && a.flag !== "green")
       lines.push(a.flag === "yellow" ? "Gelb" : "Safety-Car");
-    if (f)
+    if (f && !d.pitPenalty)
       lines.push(
         "≈ " +
           f.range +
@@ -135,42 +194,36 @@
     if (a?.forecast) lines.push(a.forecast);
     $("strategy").hidden = !lines.length;
     $("strategy").textContent = lines.join(" · ");
-    if (last && on) {
-      const b = last.event;
-      let urgent =
-        $("raceCalls").checked &&
-        (d.light === 1 && last.light !== 1
-          ? "Bahn gestoppt"
-          : d.light == null && last.light != null
-            ? "Verbindung prüfen"
-            : a.flag !== last.strategy?.flag && a.flag !== "green"
-              ? a.flag === "vsc"
-                ? "Safety Car"
-                : "Gelbe Flagge"
-              : e?.fault && e.fault !== b?.fault
-                ? e.fault + ". Box anfahren"
-                : e?.rain && !b?.rain
-                  ? "Regen. Reifen prüfen"
-                  : e?.working && !b?.working
-                    ? "Boxenarbeit läuft. Stehen bleiben"
-                    : e?.message && e.message !== b?.message
-                      ? e.message
-                      : d.penalty && !last.penalty
-                        ? "Chaos Strafe"
-                        : null);
-      if (!urgent && $("fuelCalls").checked) {
-        if (d.fuel != null && d.fuel <= 3 && last.fuel > 3)
-          urgent = "Tankreserve. Box anfahren";
-        else if (f && f.range <= 3 && last.strategy?.economy?.range !== f.range)
-          urgent = "Reichweite etwa " + f.range + " Runden";
+    if (on && !document.hidden) {
+      const green = d.light === 0 && d.status !== "paused" && !d.finished;
+      const race = $("raceCalls").checked;
+      const b = last?.event;
+      let urgent = "";
+      if (race && d.light === 1 && last?.light !== 1) urgent = "Bahn gestoppt";
+      else if (race && d.light == null && last?.light != null) urgent = "Verbindung prüfen";
+      else if (race && d.finished && !last?.finished) urgent = "Ziel erreicht. Platz " + d.position;
+      else if (green) {
+        const calls = [];
+        if (race) {
+          if (a.flag && a.flag !== last?.strategy?.flag && a.flag !== "green")
+            calls.push(a.flag==="vsc" ? "Safety Car." : "Gelbe Flagge.");
+          const repair = repairCall(d,last);
+          if (repair) calls.push(repair);
+          else if (!d.pitPenalty && d.penalty && !last?.penalty) calls.push("Chaos Strafe.");
+          if (!d.pitPenalty && last) {
+            if (e?.fault && e.fault !== b?.fault) calls.push(e.fault + ". Box anfahren.");
+            if (e?.rain && !b?.rain) calls.push("Regen. Reifen prüfen.");
+            if (e && !e.rain && b?.rain) calls.push("Regen vorbei. Reifen prüfen.");
+            if (e?.working && !b?.working) calls.push("Boxenarbeit läuft. Stehen bleiben.");
+            else if (e?.message && e.message !== b?.message) calls.push(e.message);
+            if (a.wear != null && a.wear<=15 && last.strategy?.wear>15) calls.push("Reifen verschlissen. Box anfahren.");
+          }
+        }
+        if ($("fuelCalls").checked) calls.push(tankCall(d,last?.light===0 ? last : null));
+        urgent = calls.filter(Boolean).join(" ");
       }
       if (urgent) say(urgent, true);
-      else if (
-        $("times").checked &&
-        d.laps > last.laps &&
-        d.last > 0 &&
-        d.light === 0
-      )
+      else if (green && last && $("times").checked && d.laps > last.laps && d.last > 0)
         say(
           (d.last === d.best ? "Bestzeit. " : "") +
             (d.last / 1000).toFixed(2).replace(".", ",") +

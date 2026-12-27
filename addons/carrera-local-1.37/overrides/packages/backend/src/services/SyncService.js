@@ -531,7 +531,7 @@ export class SyncService {
       raceEvents: this.raceEvents?.summary() || null,
       chaosPenalties: this.chaos?.view() || [],
       chaosChoice: this.chaos?.monitor.manual() || null,
-      chaosWarning: this.chaos?.monitor.warning || null,
+      chaosWarning: this.bots?.faultWarning || this.chaos?.monitor.warning || null,
       lastStatus: connected ? this.cuStatus : null,
       lastStatusAt: connected ? this.lastStatusAt : null,
       serverTime: Date.now(),
